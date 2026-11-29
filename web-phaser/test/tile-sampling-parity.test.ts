@@ -456,3 +456,21 @@ test('player positive vertical bias preserves Java samples across window sizes',
   }
   ok(checked > 0);
 });
+
+test('player vertical sampling remains correct while moving and clipping', () => {
+  let checked = 0;
+  for (const width of [319, 408, 501, 600, 744, 777, 800, 856, 913, 1024, 1111, 1280, 1365, 1537, 1664, 1920]) {
+    for (const offset of [0, 16, 104, 288]) for (let y = -80; y < 1000; y += 3) {
+      const zoom = width / 1664, screenSize = 1080;
+      if (!shouldRaiseImageAxis(y, offset, screenSize, zoom, 40, 64, false, 0.007)) continue;
+      checked++;
+      const start = y * zoom + offset;
+      for (let pixel = Math.max(0, Math.floor(start)); pixel < Math.min(screenSize, Math.ceil(start + 80 * zoom)); pixel++) {
+        const exact = (pixel + 0.5 - start) / (2 * zoom);
+        if (exact < 0 || exact >= 40) continue;
+        strictEqual(Math.floor(exact + 0.006), javaImageSample(pixel, y, offset, zoom, 40, 64), `${width}:${offset}:${y}:${pixel}`);
+      }
+    }
+  }
+  ok(checked > 200);
+});
