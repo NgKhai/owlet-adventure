@@ -397,3 +397,15 @@ test('the omitted empty tile is fully transparent in the original atlas', () => 
     execFileSync('java', ['-Djava.awt.headless=true', '-cp', output, 'TransparentTileOracle', join(directory, '..', 'assets', 'outside_sprites.png')], { stdio: 'pipe' });
   } finally { rmSync(output, { recursive: true, force: true }); }
 });
+
+
+test('Java composites both adjacent tile edges in drawing order', () => {
+  const output = mkdtempSync(join(tmpdir(), 'owlet-tile-edge-coverage-'));
+  try {
+    const fixture = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'TileEdgeCoverageOracle.java');
+    execFileSync('javac', ['-d', output, fixture], { stdio: 'pipe' });
+    const lines = execFileSync('java', ['-Djava.awt.headless=true', '-cp', output, 'TileEdgeCoverageOracle'], { encoding: 'utf8' }).trim().split(/\r?\n/);
+    ok(lines.length >= 7);
+    for (const line of lines) strictEqual(line.split(',')[2], 'ff7f3fbf', line);
+  } finally { rmSync(output, { recursive: true, force: true }); }
+});
