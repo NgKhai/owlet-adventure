@@ -438,3 +438,21 @@ test('strong status bar bias never changes a Java sample across window sizes', (
   }
   ok(checked > 0);
 });
+
+test('player positive vertical bias preserves Java samples across window sizes', () => {
+  let checked = 0;
+  strictEqual(shouldRaiseImageAxis(568, 16, 768, 1365 / 1664, 40, 64, false, 0.007), true);
+  strictEqual(shouldRaiseImageAxis(568, 16, 768, 1365 / 1664, 40, 64, false, 0.012), false);
+  for (const offset of [0, 16, 104, 288]) for (let width = 319; width <= 1920; width++) {
+    const zoom = width / 1664, size = 1080, source = 40, logical = 568;
+    if (!shouldRaiseImageAxis(logical, offset, size, zoom, source, 64, false, 0.007)) continue;
+    checked++;
+    const start = offset + logical * zoom;
+    for (let pixel = Math.max(0, Math.floor(start)); pixel < Math.min(size, Math.ceil(start + source * 2 * zoom)); pixel++) {
+      const exact = (pixel + 0.5 - start) / (2 * zoom);
+      if (exact < 0 || exact >= source) continue;
+      strictEqual(Math.floor(exact + 0.006), javaImageSample(pixel, logical, offset, zoom, source, 64), `${width}:${pixel}`);
+    }
+  }
+  ok(checked > 0);
+});

@@ -839,14 +839,14 @@ class GameScene extends Phaser.Scene {
     const number = this.animation.state * 8 + this.animation.index;
     const texture = image.texture, frame = texture.get(number), source = texture.source[0];
     const bx = !image.flipX && shouldBiasImageAxis(image.x, offsetX, size.width, zoom, frame.width, frame.height, true);
-    const by = shouldBiasImageAxis(image.y, offsetY, size.height, zoom, frame.height, frame.width);
+    const by = shouldBiasImageAxis(image.y, offsetY, size.height, zoom, frame.height, frame.width) ? -1 : shouldRaiseImageAxis(image.y, offsetY, size.height, zoom, frame.height, frame.width, false, 0.007) ? 1 : 0;
     if (!bx && !by) { image.setFrame(number); return; }
     const key = `java-player-${number}-${Number(bx)}-${Number(by)}`;
     if (!texture.has(key)) {
       const copy = texture.add(key, 0, frame.cutX, frame.cutY, frame.cutWidth, frame.cutHeight);
       if (!copy) return;
       if (bx) { copy.u0 -= 0.00384 / source.width; copy.u1 -= 0.00384 / source.width; }
-      if (by) { copy.v0 -= 0.00384 / source.height; copy.v1 -= 0.00384 / source.height; }
+      if (by) { const bias = by * (by > 0 ? 0.006 : 0.00384) / source.height; copy.v0 += bias; copy.v1 += bias; }
     }
     image.setFrame(key);
   }
