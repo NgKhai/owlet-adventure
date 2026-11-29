@@ -409,3 +409,15 @@ test('Java composites both adjacent tile edges in drawing order', () => {
     for (const line of lines) strictEqual(line.split(',')[2], 'ff7f3fbf', line);
   } finally { rmSync(output, { recursive: true, force: true }); }
 });
+
+
+test('Java composites vertically adjacent tile edges in drawing order', () => {
+  const output = mkdtempSync(join(tmpdir(), 'owlet-tile-vertical-coverage-'));
+  try {
+    const fixture = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'TileVerticalCoverageOracle.java');
+    execFileSync('javac', ['-d', output, fixture], { stdio: 'pipe' });
+    const lines = execFileSync('java', ['-Djava.awt.headless=true', '-cp', output, 'TileVerticalCoverageOracle'], { encoding: 'utf8' }).trim().split(/\r?\n/);
+    ok(lines.length >= 7);
+    for (const line of lines) strictEqual(line.split(',')[2], 'ff7f3fbf', line);
+  } finally { rmSync(output, { recursive: true, force: true }); }
+});

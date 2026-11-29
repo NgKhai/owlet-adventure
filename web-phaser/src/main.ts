@@ -40,6 +40,9 @@ class GameScene extends Phaser.Scene {
   private waterHorizontalEdges = new Map<Phaser.GameObjects.Image, Phaser.GameObjects.Image>();
   private tileEdgeKey = '';
   private orderedTileEdgeKey = '';
+  private verticalTileEdgeKey = '';
+  private verticalTileEdges = new Map<Phaser.GameObjects.Image, Phaser.GameObjects.Image[]>();
+  private verticalCroppedStarts = new Set<Phaser.GameObjects.Image>();
   private orderedTileEdges = new Map<Phaser.GameObjects.Image, Phaser.GameObjects.Image[]>();
   private croppedTileStarts = new Set<Phaser.GameObjects.Image>();
   private tileEdges = new Map<Phaser.GameObjects.Image, Phaser.GameObjects.Image>();
@@ -164,6 +167,7 @@ class GameScene extends Phaser.Scene {
       this.updateWaterTopEdges();
       this.updateTileEdges();
       this.updateOrderedTileEdges();
+      this.updateVerticalTileEdges();
       this.updatePlayerSampling();
       this.updateShipSampling();
       this.updateEnemySampling();
@@ -430,6 +434,7 @@ class GameScene extends Phaser.Scene {
     this.waterHorizontalEdgeKey = '';
     this.tileEdgeKey = '';
     this.orderedTileEdgeKey = '';
+    this.verticalTileEdgeKey = '';
     const source = this.textures.get(`level${this.levelIndex + 1}`).getSourceImage() as HTMLImageElement;
     const canvas = document.createElement('canvas');
     canvas.width = source.width; canvas.height = source.height;
@@ -543,6 +548,7 @@ class GameScene extends Phaser.Scene {
     this.updateWaterTopEdges();
     this.updateTileEdges();
     this.updateOrderedTileEdges();
+    this.updateVerticalTileEdges();
     this.updatePlayerSampling();
     this.updateShipSampling();
     this.rainImages.forEach((image, i) => image.setPosition(Math.trunc(this.rain.drops[i].x) - this.offset, Math.trunc(this.rain.drops[i].y)));
@@ -655,6 +661,8 @@ class GameScene extends Phaser.Scene {
   private clearPlaying(): void {
     for (const item of this.overlayItems) item.destroy();
     for (const item of this.worldItems) item.destroy();
+    for (const pieces of this.verticalTileEdges.values()) for (const piece of pieces) piece.destroy();
+    this.verticalTileEdges.clear(); this.verticalCroppedStarts.clear();
     for (const pieces of this.orderedTileEdges.values()) for (const piece of pieces) piece.destroy();
     this.orderedTileEdges.clear(); this.croppedTileStarts.clear();
     for (const piece of this.tileEdges.values()) piece.destroy();
@@ -838,9 +846,45 @@ class GameScene extends Phaser.Scene {
 
 
 
+
+  private updateVerticalTileEdges(): void {
+    if (this.verticalTileEdgeKey === this.tileSamplingKey) return;
+    this.verticalTileEdgeKey = this.tileSamplingKey;
+    for (const pieces of this.verticalTileEdges.values()) for (const piece of pieces) piece.setVisible(false);
+    const camera = this.cameras.main, zoom = camera.zoom, offsetY = Math.round(-camera.scrollY * zoom);
+    const tiles = this.worldItems.filter((item): item is Phaser.GameObjects.Image => item instanceof Phaser.GameObjects.Image && item.texture.key === 'tiles' && item.visible);
+    const lookup = new Map(tiles.map(item => [`${item.getData('worldX')}:${item.y}`, item]));
+    for (const upper of tiles) {
+      const lower = lookup.get(`${upper.getData('worldX')}:${upper.y + 64}`);
+      const end = (upper.y + 64) * zoom + offsetY;
+      if (!lower || upper.isCropped || lower.isCropped || Math.abs(end - Math.floor(end) - 0.5) >= 1e-8) continue;
+      const rraw = lower.texture.get(lower.getData('samplingFrame')), rf = lower.frame;
+      lower.setCrop(0, 0.01, 32, 31.99);
+      const rc = (lower as unknown as { _crop: { u0: number; u1: number; v0: number; v1: number } })._crop;
+      rc.u0 += rf.u0 - rraw.u0; rc.u1 += rf.u0 - rraw.u0;
+      rc.v0 += rf.v0 - rraw.v0; rc.v1 += rf.v0 - rraw.v0;
+      this.verticalCroppedStarts.add(lower);
+      let pieces = this.verticalTileEdges.get(upper);
+      if (!pieces) {
+        pieces = [this.image(0, 0, upper.texture.key), this.image(0, 0, lower.texture.key)];
+        this.verticalTileEdges.set(upper, pieces);
+      }
+      for (let i = 0; i < 2; i++) {
+        const item = i ? lower : upper, index = i ? 0 : 31, piece = pieces[i];
+        const raw = item.texture.get(item.getData('samplingFrame')), frame = item.frame;
+        piece.setTexture(item.texture.key, raw.name).setPosition(item.x, (Math.floor(end) - offsetY) / zoom - index / zoom)
+          .setScale(2, 1 / zoom).setDepth(item.depth + (i ? 0.0004 : 0.0003)).setVisible(true).setCrop(0, index, 32, 1);
+        const crop = (piece as unknown as { _crop: { u0: number; u1: number } })._crop;
+        crop.u0 += frame.u0 - raw.u0; crop.u1 += frame.u0 - raw.u0;
+      }
+    }
+  }
+
   private updateOrderedTileEdges(): void {
     if (this.orderedTileEdgeKey === this.tileSamplingKey) return;
     this.orderedTileEdgeKey = this.tileSamplingKey;
+    for (const item of this.verticalCroppedStarts) item.setCrop();
+    this.verticalCroppedStarts.clear();
     for (const item of this.croppedTileStarts) item.setCrop();
     this.croppedTileStarts.clear();
     for (const pieces of this.orderedTileEdges.values()) for (const piece of pieces) piece.setVisible(false);
