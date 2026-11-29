@@ -857,9 +857,10 @@ class GameScene extends Phaser.Scene {
     for (const upper of tiles) {
       const lower = lookup.get(`${upper.getData('worldX')}:${upper.y + 64}`);
       const end = (upper.y + 64) * zoom + offsetY;
-      if (!lower || upper.isCropped || lower.isCropped || Math.abs(end - Math.floor(end) - 0.5) >= 1e-8) continue;
+      if (!lower || (upper.isCropped && !this.croppedTileStarts.has(upper)) || (lower.isCropped && !this.croppedTileStarts.has(lower)) || Math.abs(end - Math.floor(end) - 0.5) >= 1e-8) continue;
       const rraw = lower.texture.get(lower.getData('samplingFrame')), rf = lower.frame;
-      lower.setCrop(0, 0.01, 32, 31.99);
+      const lowerX = this.croppedTileStarts.has(lower) ? 0.01 : 0;
+      lower.setCrop(lowerX, 0.01, 32 - lowerX, 31.99);
       const rc = (lower as unknown as { _crop: { u0: number; u1: number; v0: number; v1: number } })._crop;
       rc.u0 += rf.u0 - rraw.u0; rc.u1 += rf.u0 - rraw.u0;
       rc.v0 += rf.v0 - rraw.v0; rc.v1 += rf.v0 - rraw.v0;
@@ -873,7 +874,7 @@ class GameScene extends Phaser.Scene {
         const item = i ? lower : upper, index = i ? 0 : 31, piece = pieces[i];
         const raw = item.texture.get(item.getData('samplingFrame')), frame = item.frame;
         piece.setTexture(item.texture.key, raw.name).setPosition(item.x, (Math.floor(end) - offsetY) / zoom - index / zoom)
-          .setScale(2, 1 / zoom).setDepth(item.depth + (i ? 0.0004 : 0.0003)).setVisible(true).setCrop(0, index, 32, 1);
+          .setScale(2, 1 / zoom).setDepth(item.depth + (i ? 0.0004 : 0.0003)).setVisible(true).setCrop(this.croppedTileStarts.has(item) ? 0.01 : 0, index, this.croppedTileStarts.has(item) ? 31.99 : 32, 1);
         const crop = (piece as unknown as { _crop: { u0: number; u1: number } })._crop;
         crop.u0 += frame.u0 - raw.u0; crop.u1 += frame.u0 - raw.u0;
       }
@@ -889,12 +890,12 @@ class GameScene extends Phaser.Scene {
     this.croppedTileStarts.clear();
     for (const pieces of this.orderedTileEdges.values()) for (const piece of pieces) piece.setVisible(false);
     const camera = this.cameras.main, zoom = camera.zoom, offsetX = Math.round(-camera.scrollX * zoom);
-    const tiles = this.worldItems.filter((item): item is Phaser.GameObjects.Image => item instanceof Phaser.GameObjects.Image && item.texture.key === 'tiles' && item.visible);
+    const tiles = this.worldItems.filter((item): item is Phaser.GameObjects.Image => item instanceof Phaser.GameObjects.Image && ['tiles', 'water', 'waterTop'].includes(item.texture.key) && item.visible);
     const lookup = new Map(tiles.map(item => [`${item.getData('worldX')}:${item.y}`, item]));
     for (const left of tiles) {
       const right = lookup.get(`${left.getData('worldX') + 64}:${left.y}`);
       const end = (left.x + 64) * zoom + offsetX;
-      if (!right || Math.abs(end - Math.floor(end) - 0.5) >= 1e-8) continue;
+      if (!right || right.texture.key !== 'tiles' || (left.texture.key !== 'tiles' && (left.isCropped || right.isCropped)) || Math.abs(end - Math.floor(end) - 0.5) >= 1e-8) continue;
       const rraw = right.texture.get(right.getData('samplingFrame')), rf = right.frame;
       right.setCrop(0.01, 0, 31.99, 32);
       const rc = (right as unknown as { _crop: { u0: number; u1: number; v0: number; v1: number } })._crop;
@@ -908,7 +909,7 @@ class GameScene extends Phaser.Scene {
       }
       for (let i = 0; i < 2; i++) {
         const item = i ? right : left, index = i ? 0 : 31, piece = pieces[i];
-        const raw = item.texture.get(item.getData('samplingFrame')), frame = item.frame;
+        const raw = item.texture.get(item.texture.key === 'waterTop' ? this.waterFrame : item.getData('samplingFrame')), frame = item.frame;
         piece.setTexture(item.texture.key, raw.name).setPosition((Math.floor(end) - offsetX) / zoom - index / zoom, item.y)
           .setScale(1 / zoom, 2).setDepth(item.depth + (i ? 0.0002 : 0.0001)).setVisible(true).setCrop(index, 0, 1, 32);
         const crop = (piece as unknown as { _crop: { v0: number; v1: number } })._crop;
