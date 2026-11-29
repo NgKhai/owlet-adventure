@@ -34,6 +34,8 @@ class GameScene extends Phaser.Scene {
   private offset = 0;
   private tileSamplingKey = '';
   private waterEdgeKey = '';
+  private waterTopEdgeKey = '';
+  private waterTopEdges = new Map<Phaser.GameObjects.Image, Phaser.GameObjects.Image[]>();
   private waterHorizontalEdgeKey = '';
   private waterHorizontalEdges = new Map<Phaser.GameObjects.Image, Phaser.GameObjects.Image>();
   private tileEdgeKey = '';
@@ -159,6 +161,7 @@ class GameScene extends Phaser.Scene {
       this.updateTileSampling();
       this.updateWaterEdges();
       this.updateWaterHorizontalEdges();
+      this.updateWaterTopEdges();
       this.updateTileEdges();
       this.updateOrderedTileEdges();
       this.updatePlayerSampling();
@@ -423,6 +426,7 @@ class GameScene extends Phaser.Scene {
     this.mode = 'playing';
     this.tileSamplingKey = '';
     this.waterEdgeKey = '';
+    this.waterTopEdgeKey = '';
     this.waterHorizontalEdgeKey = '';
     this.tileEdgeKey = '';
     this.orderedTileEdgeKey = '';
@@ -536,6 +540,7 @@ class GameScene extends Phaser.Scene {
     this.updateTileSampling();
     this.updateWaterEdges();
     this.updateWaterHorizontalEdges();
+    this.updateWaterTopEdges();
     this.updateTileEdges();
     this.updateOrderedTileEdges();
     this.updatePlayerSampling();
@@ -654,6 +659,8 @@ class GameScene extends Phaser.Scene {
     this.orderedTileEdges.clear(); this.croppedTileStarts.clear();
     for (const piece of this.tileEdges.values()) piece.destroy();
     this.tileEdges.clear();
+    for (const pieces of this.waterTopEdges.values()) for (const piece of pieces) piece.destroy();
+    this.waterTopEdges.clear();
     for (const piece of this.waterHorizontalEdges.values()) piece.destroy();
     this.waterHorizontalEdges.clear();
     for (const piece of this.waterEdges.values()) piece.destroy();
@@ -886,6 +893,33 @@ class GameScene extends Phaser.Scene {
     }
   }
 
+
+
+  private updateWaterTopEdges(): void {
+    if (this.waterTopEdgeKey === this.tileSamplingKey) return;
+    this.waterTopEdgeKey = this.tileSamplingKey;
+    const camera = this.cameras.main, zoom = camera.zoom;
+    const offsetX = Math.round(-camera.scrollX * zoom), offsetY = Math.round(-camera.scrollY * zoom);
+    for (const item of this.water) {
+      const column = item.getData('worldX') / 64, row = item.y / 64;
+      const top = item.y * zoom + offsetY, end = (item.x + 64) * zoom + offsetX;
+      let pieces = this.waterTopEdges.get(item);
+      if (item.visible && this.level.tiles[row - 1]?.[column] === 11 && Math.abs(top - Math.floor(top) - 0.5) < 1e-8) {
+        const texture = item.texture, raw = texture.get(this.waterFrame), frame = item.frame;
+        if (!pieces) { pieces = [this.image(0, 0, texture.key), this.image(0, 0, texture.key)]; this.waterTopEdges.set(item, pieces); }
+        const y = (Math.floor(top) - offsetY) / zoom, edge = pieces[0];
+        edge.setTexture(texture.key, raw.name).setPosition(item.x, y).setScale(2, 1 / zoom)
+          .setDepth(item.depth + 0.0003).setVisible(true).setCrop(0, 0, 32, 1);
+        const crop = (edge as unknown as { _crop: { u0: number; u1: number } })._crop;
+        crop.u0 += frame.u0 - raw.u0 + 0.00384 / texture.source[0].width; crop.u1 += frame.u0 - raw.u0 - 0.00384 / texture.source[0].width;
+        const corner = pieces[1];
+        if (this.level.tiles[row]?.[column + 1] === 48 && Math.abs(end - Math.floor(end) - 0.5) < 1e-8)
+          corner.setTexture(texture.key, raw.name).setPosition((Math.floor(end) - offsetX) / zoom - 31 / zoom, y)
+            .setScale(1 / zoom, 1 / zoom).setDepth(item.depth + 0.0004).setVisible(true).setCrop(31, 0, 1, 1);
+        else corner.setVisible(false);
+      } else if (pieces) for (const piece of pieces) piece.setVisible(false);
+    }
+  }
 
   private updateWaterHorizontalEdges(): void {
     if (this.waterHorizontalEdgeKey === this.tileSamplingKey) return;
