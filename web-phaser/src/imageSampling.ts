@@ -12,7 +12,7 @@ export function javaImageSample(pixel: number, logical: number, offset: number, 
   return Math.floor((base + (pixel - first) * step) / FIXED_ONE);
 }
 
-export function shouldBiasImageAxis(logical: number, offset: number, screenSize: number, zoom: number, sourceSize = 32, otherSize = 32, includeEnd = false): boolean {
+export function shouldBiasImageAxis(logical: number, offset: number, screenSize: number, zoom: number, sourceSize = 32, otherSize = 32, includeEnd = false, tolerance = 0.005): boolean {
   if (Math.abs(sourceSize * 2 * zoom - sourceSize) < 0.0001 && Math.abs(otherSize * 2 * zoom - otherSize) < 0.0001) return false;
   const start = offset + logical * zoom;
   const first = Math.max(0, Math.floor(start));
@@ -21,8 +21,8 @@ export function shouldBiasImageAxis(logical: number, offset: number, screenSize:
   let needsBias = false;
   for (let pixel = first; pixel < last; pixel++) {
     const exact = (pixel + 0.5 - start) * inverse;
-    if (Math.abs(exact) < 0.005) return false;
-    if (Math.abs(exact - sourceSize) < 0.005) {
+    if (Math.abs(exact) < tolerance) return false;
+    if (Math.abs(exact - sourceSize) < tolerance) {
       if (!includeEnd || Math.abs(exact - sourceSize) >= 1e-7 || javaImageSample(pixel, logical, offset, zoom, sourceSize, otherSize) !== sourceSize - 1) return false;
       needsBias = true;
       continue;
@@ -33,7 +33,7 @@ export function shouldBiasImageAxis(logical: number, offset: number, screenSize:
     if (Math.abs(delta) < 1e-7) {
       if (javaImageSample(pixel, logical, offset, zoom, sourceSize, otherSize) !== nearest - 1) return false;
       needsBias = true;
-    } else if (delta > 0 && delta < 0.005) return false;
+    } else if (delta > 0 && delta < tolerance) return false;
   }
   return needsBias;
 }

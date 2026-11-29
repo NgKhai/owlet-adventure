@@ -421,3 +421,20 @@ test('Java composites vertically adjacent tile edges in drawing order', () => {
     for (const line of lines) strictEqual(line.split(',')[2], 'ff7f3fbf', line);
   } finally { rmSync(output, { recursive: true, force: true }); }
 });
+
+test('strong status bar bias never changes a Java sample across window sizes', () => {
+  let checked = 0;
+  strictEqual(shouldBiasImageAxis(20, 16, 768, 1365 / 1664, 58, 192, false, 0.018), true);
+  for (const offset of [0, 16, 104, 288]) for (let width = 319; width <= 1920; width++) {
+    const zoom = width / 1664, size = 1080, source = 58;
+    if (!shouldBiasImageAxis(20, offset, size, zoom, source, 192, false, 0.018)) continue;
+    checked++;
+    const start = offset + 20 * zoom;
+    for (let pixel = Math.max(0, Math.floor(start)); pixel < Math.min(size, Math.ceil(start + source * 2 * zoom)); pixel++) {
+      const exact = (pixel + 0.5 - start) / (2 * zoom);
+      if (exact < 0 || exact >= source) continue;
+      strictEqual(Math.floor(exact - 0.01784), javaImageSample(pixel, 20, offset, zoom, source, 192), `${width}:${pixel}`);
+    }
+  }
+  ok(checked > 0);
+});

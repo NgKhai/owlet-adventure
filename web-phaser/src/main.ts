@@ -1142,12 +1142,13 @@ class GameScene extends Phaser.Scene {
       if (pieces) for (const piece of pieces) piece.setVisible(false);
       if (cloud) image.setVisible(true);
       if (!bx && !by) { image.setFrame('__BASE'); continue; }
-      const frameKey = `java-bias-${Number(bx)}-${Number(by)}`;
+      const strongY = image === this.statusBar && by === -1 && shouldBiasImageAxis(image.y, offsetY, size.height, zoom, height, width, false, 0.018);
+      const frameKey = `java-bias-${Number(bx)}-${Number(by)}-${Number(strongY)}`;
       if (!texture.has(frameKey)) {
         const copy = texture.add(frameKey, 0, 0, 0, width, height);
         if (!copy) continue;
         if (bx) { copy.u0 += bx * 0.00384 / width; copy.u1 += bx * 0.00384 / width; }
-        if (by) { copy.v0 += by * 0.00384 / height; copy.v1 += by * 0.00384 / height; }
+        if (by) { const bias = by * (strongY ? 0.01784 : 0.00384) / height; copy.v0 += bias; copy.v1 += bias; }
       }
       image.setFrame(frameKey);
     }
