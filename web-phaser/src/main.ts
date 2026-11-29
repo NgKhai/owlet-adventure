@@ -21,6 +21,7 @@ class GameScene extends Phaser.Scene {
   private level!: LevelData;
   private character!: Player;
   private playerImage!: Phaser.GameObjects.Image;
+  private shipTopEdge!: Phaser.GameObjects.Image;
   private worldItems: Phaser.GameObjects.GameObject[] = [];
   private water: Phaser.GameObjects.Image[] = [];
   private bigClouds: Phaser.GameObjects.Image[] = [];
@@ -457,7 +458,8 @@ class GameScene extends Phaser.Scene {
     if (this.drawRain) for (let i = 0; i < this.rain.drops.length; i++)
       this.rainImages.push(this.image(0, 0, 'rain_particle').setDisplaySize(3, 12).setDepth(1));
     this.ship = this.image(200, 576, 'ship', 0).setScale(2).setDepth(2).setVisible(this.drawShip);
-    this.worldItems.push(...this.bigClouds, ...this.smallClouds, this.ship);
+    this.shipTopEdge = this.image(0, 0, 'ship', 0).setDepth(2.0005).setVisible(false);
+    this.worldItems.push(...this.bigClouds, ...this.smallClouds, this.ship, this.shipTopEdge);
     this.level.tiles.forEach((row, y) => row.forEach((tile, x) => {
       // Tile 11 is fully transparent; omit it to avoid sampling adjacent atlas frames.
       if (tile === 11) return;
@@ -812,15 +814,21 @@ class GameScene extends Phaser.Scene {
     const texture = image.texture, frame = texture.get(this.shipMotion.frame), source = texture.source[0];
     const bx = shouldBiasImageAxis(image.x, offsetX, size.width, zoom, frame.width, frame.height) ? -1 : shouldRaiseImageAxis(image.x, offsetX, size.width, zoom, frame.width, frame.height) ? 1 : 0;
     const by = shouldBiasImageAxis(image.y, offsetY, size.height, zoom, frame.height, frame.width) ? -1 : shouldRaiseImageAxis(image.y, offsetY, size.height, zoom, frame.height, frame.width) ? 1 : 0;
-    if (!bx && !by) { image.setFrame(this.shipMotion.frame); return; }
-    const key = `java-ship-${this.shipMotion.frame}-${bx}-${by}`;
-    if (!texture.has(key)) {
-      const copy = texture.add(key, 0, frame.cutX, frame.cutY, frame.cutWidth, frame.cutHeight);
-      if (!copy) return;
-      if (bx) { copy.u0 += bx * 0.00384 / source.width; copy.u1 += bx * 0.00384 / source.width; }
-      if (by) { copy.v0 += by * 0.00384 / source.height; copy.v1 += by * 0.00384 / source.height; }
+    if (!bx && !by) image.setFrame(this.shipMotion.frame);
+    else {
+      const key = `java-ship-${this.shipMotion.frame}-${bx}-${by}`;
+      if (!texture.has(key)) {
+        const copy = texture.add(key, 0, frame.cutX, frame.cutY, frame.cutWidth, frame.cutHeight);
+        if (!copy) return;
+        if (bx) { copy.u0 += bx * 0.00384 / source.width; copy.u1 += bx * 0.00384 / source.width; }
+        if (by) { copy.v0 += by * 0.00384 / source.height; copy.v1 += by * 0.00384 / source.height; }
+      }
+      image.setFrame(key);
     }
-    image.setFrame(key);
+    const y = spriteTopEdge(image.y, zoom, offsetY);
+    this.shipTopEdge.setVisible(y !== undefined);
+    if (y !== undefined) this.shipTopEdge.setPosition(image.x, y).setScale(2, 1 / zoom)
+      .setFrame(image.frame.name).setCrop(0, 0, image.width, 1);
   }
 
   private updatePlayerSampling(): void {
