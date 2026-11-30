@@ -103,17 +103,21 @@ class GameScene extends Phaser.Scene {
   private get player() { return this.character.movement; }
   private get animation() { return this.character.animation; }
 
+  private setRasterRect(rectangle: Phaser.GameObjects.Rectangle, x: number, y: number, width: number, height: number): void {
+    const camera = this.cameras.main, zoom = camera.zoom;
+    const bounds = javaFillRect(x, y, width, height, zoom, Math.round(-camera.scrollX * zoom), Math.round(-camera.scrollY * zoom));
+    rectangle.setPosition(bounds.x, bounds.y).setSize(bounds.width, bounds.height);
+  }
+
   private updateBars(): void {
-    const camera = this.cameras.main;
-    const zoom = camera.zoom;
-    const offsetX = Math.round(-camera.scrollX * zoom);
-    const offsetY = Math.round(-camera.scrollY * zoom);
-    const update = (bar: Phaser.GameObjects.Rectangle, x: number, y: number, width: number, height: number) => {
-      const bounds = javaFillRect(x, y, width, height, zoom, offsetX, offsetY);
-      bar.setPosition(bounds.x, bounds.y).setSize(bounds.width, bounds.height);
-    };
-    update(this.healthBar, 88, 48, this.character.healthWidth, 8);
-    update(this.powerBar, 108, 88, this.character.powerWidth, 4);
+    this.setRasterRect(this.healthBar, 88, 48, this.character.healthWidth, 8);
+    this.setRasterRect(this.powerBar, 108, 88, this.character.powerWidth, 4);
+  }
+
+  private addOverlayShade(alpha: number): void {
+    const shade = this.add.rectangle(0, 0, WIDTH, HEIGHT, 0, alpha).setOrigin(0).setDepth(80);
+    this.setRasterRect(shade, 0, 0, WIDTH, HEIGHT);
+    this.overlayItems.push(shade);
   }
 
   private gamePoint(pointer: Phaser.Input.Pointer) {
@@ -160,6 +164,8 @@ class GameScene extends Phaser.Scene {
       this.cameras.main.roundPixels = false;
       this.cameras.main.setViewport(0, 0, size.width, size.height).setOrigin(0, 0).setZoom(zoom)
         .setScroll(-centerOffset(size.width, WIDTH, zoom) / zoom, -centerOffset(size.height, HEIGHT, zoom) / zoom);
+      const shade = this.overlayItems[0];
+      if (shade instanceof Phaser.GameObjects.Rectangle) this.setRasterRect(shade, 0, 0, WIDTH, HEIGHT);
       if (this.healthBar?.scene && this.powerBar?.scene && this.character) this.updateBars();
       this.updateTreeEdges();
       this.updateTileSampling();
@@ -615,11 +621,11 @@ class GameScene extends Phaser.Scene {
 
   private showOverlay(kind: 'gameOver' | 'levelCompleted' | 'gameCompleted'): void {
     this.overlay = kind;
-    const shade = this.add.rectangle(0, 0, WIDTH, HEIGHT, 0, 200 / 255).setOrigin(0).setDepth(80);
+    this.addOverlayShade(200 / 255);
     const key = kind === 'gameOver' ? 'death_screen' : kind === 'levelCompleted' ? 'completed_sprite' : 'game_completed';
     const background = this.image(0, kind === 'levelCompleted' ? 150 : 200, key).setScale(2).setDepth(81);
     background.x = WIDTH / 2 - background.displayWidth / 2;
-    this.overlayItems.push(shade, background);
+    this.overlayItems.push(background);
     this.tileSamplingKey = '';
     this.updateTileSampling();
     if (kind === 'gameCompleted') {
@@ -638,7 +644,7 @@ class GameScene extends Phaser.Scene {
 
   private showPause(): void {
     this.overlay = 'pause';
-    this.overlayItems.push(this.add.rectangle(0, 0, WIDTH, HEIGHT, 0, 150 / 255).setOrigin(0).setDepth(80));
+    this.addOverlayShade(150 / 255);
     const panel = this.image(0, 50, 'pause_menu').setScale(2).setDepth(81);
     panel.x = WIDTH / 2 - panel.displayWidth / 2;
     this.overlayItems.push(panel);

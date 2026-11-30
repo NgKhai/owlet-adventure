@@ -4,9 +4,13 @@ import java.awt.image.BufferedImage;
 
 public class RectOracle {
     private static void emit(double scale, int offset, int x, int width) {
+        emit(scale, offset, x, width, Color.WHITE);
+    }
+
+    private static void emit(double scale, int offset, int x, int width, Color color) {
         BufferedImage image = new BufferedImage(1200, 1, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = image.createGraphics();
-        g.setColor(Color.WHITE);
+        g.setColor(color);
         g.translate(offset, 0);
         g.scale(scale, 1);
         g.fillRect(x, 0, width, 1);
@@ -22,6 +26,9 @@ public class RectOracle {
     }
 
     public static void main(String[] args) {
+        Color shade = new Color(255, 255, 255, 150);
+        emit(913d / 1664, 204, 0, 896, shade);
+        emit(1537d / 1664, 36, 0, 896, shade);
         for (double scale : new double[]{600d / 1664, 1280d / 1664, 1, 0.5, 0.9}) {
             for (int offset : new int[]{0, 15, 288}) {
                 for (int x : new int[]{0, 1, 44, 88, 108}) {
