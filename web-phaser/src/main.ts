@@ -25,7 +25,7 @@ class GameScene extends Phaser.Scene {
   private menuBackground?: Phaser.GameObjects.Image;
   private menuBackgroundPixels?: RasterSource;
   private rasterTextures = new Map<string, RasterTexture>();
-  private buttonGeometry = new WeakMap<Phaser.GameObjects.Image, { texture: string; bounds: Phaser.Geom.Rectangle }>();
+  private buttonGeometry = new WeakMap<Phaser.GameObjects.Image, { texture: string; bounds: Phaser.Geom.Rectangle; raster: string }>();
   private uiRasterSources = new Map<string, RasterSource>();
   private uiRasters = new Map<Phaser.GameObjects.Image, Phaser.GameObjects.Image>();
   private level!: LevelData;
@@ -231,10 +231,11 @@ class GameScene extends Phaser.Scene {
     });
     this.showMenu();
     this.playSong('menuMusic');
-    for (const [key, name] of [['buttons', 'button_atlas'], ['urm', 'urm_buttons']]) {
+    for (const [key, name] of [['buttons', 'button_atlas'], ['urm', 'urm_buttons'], ['soundButton', 'sound_button'], ['volume_buttons', 'volume_buttons']]) {
       void this.readRasterSource(name).then(source => {
         if (!source) return;
         this.uiRasterSources.set(key, source);
+        this.updateUiRasters();
         for (const item of [...this.menuItems, ...this.overlayItems]) {
           if (item instanceof Phaser.GameObjects.Image && this.buttonGeometry.get(item)?.texture === key) {
             this.setMenuButtonFrame(item, item.getData('menuFrame'));
@@ -248,7 +249,7 @@ class GameScene extends Phaser.Scene {
     }).catch(() => {});
   }
 
-  private image(x: number, y: number, key: string, frame?: number): Phaser.GameObjects.Image {
+  private image(x: number, y: number, key: string, frame?: number | string): Phaser.GameObjects.Image {
     return this.add.image(x, y, key, frame).setOrigin(0);
   }
 
@@ -259,20 +260,21 @@ class GameScene extends Phaser.Scene {
     });
   }
 
-  private menuButton(x: number, y: number, key: string, frame: number, depth = 0): Phaser.GameObjects.Image {
+  private menuButton(x: number, y: number, key: string, frame: number | string, depth = 0): Phaser.GameObjects.Image {
     const button = this.image(x, y, key, frame).setScale(2).setDepth(depth);
-    this.buttonGeometry.set(button, { texture: key, bounds: button.getBounds() });
+    this.buttonGeometry.set(button, { texture: key, bounds: button.getBounds(), raster: `java-button-${key}-${x}-${y}` });
     return this.interactive(button);
   }
 
-  private setMenuButtonFrame(image: Phaser.GameObjects.Image, number: number): void {
+  private setMenuButtonFrame(image: Phaser.GameObjects.Image, number: number | string): void {
     image.setData('menuFrame', number);
     const geometry = this.buttonGeometry.get(image);
     if (geometry) {
       const { texture, bounds: { x, y } } = geometry, source = this.uiRasterSources.get(texture);
       const frame = this.textures.getFrame(texture, number);
-      if (source && this.drawRaster(image, `java-button-${texture}-${x}-${y}`, frame, source, x, y, 2)) return;
+      if (source && this.drawRaster(image, geometry.raster, frame, source, x, y, 2)) return;
       image.setTexture(texture, number).setPosition(x, y).setScale(2);
+      if (texture === 'soundButton' || texture === 'volume_buttons') return;
     }
     const camera = this.cameras.main, zoom = camera.zoom, size = this.scale.gameSize;
     const offsetX = Math.round(-camera.scrollX * zoom), offsetY = Math.round(-camera.scrollY * zoom);
@@ -535,9 +537,8 @@ class GameScene extends Phaser.Scene {
     };
     const buttons: Phaser.GameObjects.Image[] = [];
     for (let i = 0; i < 2; i++) {
-      const button = this.interactive(this.image(900, i === 0 ? 280 : 372, 'soundButton', (i === 0 ? this.musicMuted : this.effectsMuted) ? 3 : 0)
-        .setScale(2).setDepth(depth));
-      const frame = (state: number) => button.setFrame(((i === 0 ? this.musicMuted : this.effectsMuted) ? 3 : 0) + state);
+      const button = this.menuButton(900, i === 0 ? 280 : 372, 'soundButton', (i === 0 ? this.musicMuted : this.effectsMuted) ? 3 : 0, depth);
+      const frame = (state: number) => this.setMenuButtonFrame(button, ((i === 0 ? this.musicMuted : this.effectsMuted) ? 3 : 0) + state);
       frame(this.audioPressed[i] ? 2 : this.audioHover[i] ? 1 : 0);
       this.resetOnPointerUp(button, () => { this.audioPressed[i] = false; this.audioHover[i] = false; frame(0); }, releaseAudio);
       button.on('pointerdown', () => { this.audioPressed[i] = true; frame(2); });
@@ -555,23 +556,30 @@ class GameScene extends Phaser.Scene {
       buttons.push(button);
       target.push(button);
     }
-    const slider = this.add.image(618, 556, 'volume_buttons', 'slider').setOrigin(0).setScale(2).setDepth(depth);
-    const knob = this.interactive(this.add.image(this.volumeX - 28, 556, 'volume_buttons', this.audioPressed[2] ? 'knob2' : this.audioHover[2] ? 'knob1' : 'knob0').setOrigin(0).setScale(2).setDepth(depth));
-    knob.on('pointerdown', () => { this.audioPressed[2] = true; knob.setFrame('knob2'); });
-    this.resetOnPointerUp(knob, () => { this.audioPressed[2] = false; this.audioHover[2] = false; knob.setFrame('knob0'); }, releaseAudio);
+    const slider = this.image(618, 556, 'volume_buttons', 'slider').setScale(2).setDepth(depth);
+    target.push(slider);
+    this.addUiRaster(target, slider);
+    const knobFrame = this.audioPressed[2] ? 'knob2' : this.audioHover[2] ? 'knob1' : 'knob0';
+    const knob = this.menuButton(this.volumeX - 28, 556, 'volume_buttons', knobFrame, depth);
+    const knobGeometry = this.buttonGeometry.get(knob)!;
+    knobGeometry.raster = 'java-volume-knob';
+    this.setMenuButtonFrame(knob, knobFrame);
+    knob.on('pointerdown', () => { this.audioPressed[2] = true; this.setMenuButtonFrame(knob, 'knob2'); });
+    this.resetOnPointerUp(knob, () => { this.audioPressed[2] = false; this.audioHover[2] = false; this.setMenuButtonFrame(knob, 'knob0'); }, releaseAudio);
     const moveAudio = (x: number, y: number) => {
       if (overNavigation(x, y)) return;
       const controls = [...buttons, knob];
-      const over = controls.findIndex(item => containsRect(item.getBounds(), Math.trunc(x), Math.trunc(y)));
+      const over = controls.findIndex(item => containsRect(this.buttonGeometry.get(item)!.bounds, Math.trunc(x), Math.trunc(y)));
       controls.forEach((item, i) => {
         this.audioHover[i] = i === over;
         const state = this.audioPressed[i] ? 2 : this.audioHover[i] ? 1 : 0;
-        item.setFrame(i === 2 ? `knob${state}` : ((i === 0 ? this.musicMuted : this.effectsMuted) ? 3 : 0) + state);
+        this.setMenuButtonFrame(item, i === 2 ? `knob${state}` : ((i === 0 ? this.musicMuted : this.effectsMuted) ? 3 : 0) + state);
       });
     };
     const changeVolume = (x: number) => {
       this.volumeX = Math.max(646, Math.min(1020, Math.trunc(x)));
-      knob.x = this.volumeX - 28;
+      knobGeometry.bounds.x = this.volumeX - 28;
+      this.setMenuButtonFrame(knob, knob.getData('menuFrame'));
       const value = Math.fround((this.volumeX - 646) / 374);
       if (value !== this.sliderValue) {
         this.sliderValue = value;
@@ -587,7 +595,7 @@ class GameScene extends Phaser.Scene {
     };
     this.input.on('pointermove', movePointer);
     knob.once('destroy', () => this.input.off('pointermove', movePointer));
-    target.push(slider, knob);
+    target.push(knob);
   }
 
   private startPlaying(playMusic = true, changeSpawn = false): void {
