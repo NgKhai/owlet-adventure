@@ -25,8 +25,8 @@ class GameScene extends Phaser.Scene {
   private menuBackground?: Phaser.GameObjects.Image;
   private menuBackgroundPixels?: RasterSource;
   private rasterTextures = new Map<string, RasterTexture>();
-  private creditsPixels = new Map<string, RasterSource>();
-  private creditsRasters = new Map<Phaser.GameObjects.Image, Phaser.GameObjects.Image>();
+  private menuRasterSources = new Map<string, RasterSource>();
+  private menuRasters = new Map<Phaser.GameObjects.Image, Phaser.GameObjects.Image>();
   private level!: LevelData;
   private character!: Player;
   private playerImage!: Phaser.GameObjects.Image;
@@ -175,7 +175,7 @@ class GameScene extends Phaser.Scene {
         .setScroll(-centerOffset(size.width, WIDTH, zoom) / zoom, -centerOffset(size.height, HEIGHT, zoom) / zoom);
       this.updateMenuBackground();
       this.clipCreditsImage();
-      this.updateCreditsRasters();
+      this.updateMenuRasters();
       const shade = this.overlayItems[0];
       if (shade instanceof Phaser.GameObjects.Rectangle) this.setRasterRect(shade, 0, 0, WIDTH, HEIGHT);
       if (this.healthBar?.scene && this.powerBar?.scene && this.character) this.updateBars();
@@ -271,6 +271,7 @@ class GameScene extends Phaser.Scene {
     const panel = this.image(0, 50, 'menu_background').setScale(2);
     panel.x = WIDTH / 2 - panel.displayWidth / 2;
     this.menuItems.push(panel);
+    this.addMenuRaster(panel, panel.texture.key);
     this.tileSamplingKey = '';
     this.updateTileSampling();
     const buttons = [0, 1, 3, 2];
@@ -375,7 +376,7 @@ class GameScene extends Phaser.Scene {
     for (const item of this.menuItems) item.destroy();
     this.menuItems = [];
     this.menuBackground = undefined;
-    this.creditsRasters.clear();
+    this.menuRasters.clear();
   }
 
   private resetOnPointerUp(item: Phaser.GameObjects.GameObject, reset: () => void, shouldReset: (pointer: Phaser.Input.Pointer) => boolean = () => true): void {
@@ -420,6 +421,7 @@ class GameScene extends Phaser.Scene {
     const panel = this.image(0, 66, 'options_background').setScale(2);
     panel.x = WIDTH / 2 - panel.displayWidth / 2;
     this.menuItems.push(panel);
+    this.addMenuRaster(panel, panel.texture.key);
     this.tileSamplingKey = '';
     this.updateTileSampling();
     this.uiButton(this.menuItems, 'urm', 2, 774, 650, () => this.showMenuFromScreen());
@@ -438,26 +440,28 @@ class GameScene extends Phaser.Scene {
       this.image(x, y, key, Math.floor(this.creditsTick / 25) % [5, 9, 8, 8][i]).setScale(4));
     this.menuItems.push(...this.creditsEntities);
     for (const [index, image] of [this.creditsImage, ...this.creditsEntities].entries()) {
-      const replacement = this.image(0, 0, image.texture.key).setVisible(false).setDepth(index + 1);
       image.setDepth(index + 1);
-      this.creditsRasters.set(image, replacement);
-      this.menuItems.push(replacement);
-      const key = image.texture.key;
-      if (!this.creditsPixels.has(key)) {
-        void this.readRasterSource(CREDITS_SOURCES[key as keyof typeof CREDITS_SOURCES]).then(source => {
-          if (!source) return;
-          this.creditsPixels.set(key, source);
-          this.updateCreditsRasters();
-        }).catch(() => {});
-      }
+      this.addMenuRaster(image, CREDITS_SOURCES[image.texture.key as keyof typeof CREDITS_SOURCES]);
     }
-    this.updateCreditsRasters();
   }
 
-  private updateCreditsRasters(): void {
-    for (const [image, replacement] of this.creditsRasters) {
-      const key = image.texture.key, source = this.creditsPixels.get(key);
-      const drawn = !!source && this.drawRaster(replacement, `java-credits-${key}`, image.frame, source, image.x, image.y, image.scaleX);
+  private addMenuRaster(image: Phaser.GameObjects.Image, sourceName: string): void {
+    const key = image.texture.key;
+    const replacement = this.image(0, 0, key).setVisible(false).setDepth(image.depth);
+    this.menuRasters.set(image, replacement);
+    this.menuItems.push(replacement);
+    if (this.menuRasterSources.has(key)) this.updateMenuRasters();
+    else void this.readRasterSource(sourceName).then(source => {
+      if (!source) return;
+      this.menuRasterSources.set(key, source);
+      this.updateMenuRasters();
+    }).catch(() => {});
+  }
+
+  private updateMenuRasters(): void {
+    for (const [image, replacement] of this.menuRasters) {
+      const key = image.texture.key, source = this.menuRasterSources.get(key);
+      const drawn = !!source && this.drawRaster(replacement, `java-ui-${key}`, image.frame, source, image.x, image.y, image.scaleX);
       replacement.setVisible(drawn);
       image.setVisible(!drawn);
     }
@@ -661,7 +665,7 @@ class GameScene extends Phaser.Scene {
         this.clipCreditsImage();
       }
       this.creditsEntities.forEach((image, i) => image.setFrame(Math.floor(this.creditsTick / 25) % [5, 9, 8, 8][i]));
-      this.updateCreditsRasters();
+      this.updateMenuRasters();
       return;
     }
     if (this.mode !== 'playing' || this.overlay !== 'none') return;
