@@ -15,13 +15,18 @@ const ASSET = import.meta.env.BASE_URL;
 
 type Tree = { x: number; y: number; type: number; tick: number; frame: number; image: Phaser.GameObjects.Image; edge?: Phaser.GameObjects.Image };
 
+type RasterSource = { pixels: Uint32Array; stride: number };
+type RasterTexture = { texture: Phaser.Textures.CanvasTexture; key: string };
+const CREDITS_SOURCES = { credits_list: 'credits_list', player: 'player_sprites', crabby: 'crabby_sprite', pinkstar: 'pinkstar_atlas', shark: 'shark_atlas' };
+
 class GameScene extends Phaser.Scene {
   private mode: 'menu' | 'playing' | 'options' | 'credits' = 'menu';
   private menuItems: Phaser.GameObjects.GameObject[] = [];
   private menuBackground?: Phaser.GameObjects.Image;
-  private menuBackgroundPixels?: Uint32Array;
-  private menuBackgroundRaster?: Phaser.Textures.CanvasTexture;
-  private menuBackgroundRasterKey = '';
+  private menuBackgroundPixels?: RasterSource;
+  private rasterTextures = new Map<string, RasterTexture>();
+  private creditsPixels = new Map<string, RasterSource>();
+  private creditsRasters = new Map<Phaser.GameObjects.Image, Phaser.GameObjects.Image>();
   private level!: LevelData;
   private character!: Player;
   private playerImage!: Phaser.GameObjects.Image;
@@ -170,6 +175,7 @@ class GameScene extends Phaser.Scene {
         .setScroll(-centerOffset(size.width, WIDTH, zoom) / zoom, -centerOffset(size.height, HEIGHT, zoom) / zoom);
       this.updateMenuBackground();
       this.clipCreditsImage();
+      this.updateCreditsRasters();
       const shade = this.overlayItems[0];
       if (shade instanceof Phaser.GameObjects.Rectangle) this.setRasterRect(shade, 0, 0, WIDTH, HEIGHT);
       if (this.healthBar?.scene && this.powerBar?.scene && this.character) this.updateBars();
@@ -224,7 +230,10 @@ class GameScene extends Phaser.Scene {
     });
     this.showMenu();
     this.playSong('menuMusic');
-    void this.loadMenuBackgroundPixels().catch(() => {});
+    void this.readRasterSource('background_menu').then(source => {
+      this.menuBackgroundPixels = source;
+      this.updateMenuBackground();
+    }).catch(() => {});
   }
 
   private image(x: number, y: number, key: string, frame?: number): Phaser.GameObjects.Image {
@@ -290,8 +299,8 @@ class GameScene extends Phaser.Scene {
     });
   }
 
-  private async loadMenuBackgroundPixels(): Promise<void> {
-    const response = await fetch(`${ASSET}background_menu.png`);
+  private async readRasterSource(name: string): Promise<RasterSource | undefined> {
+    const response = await fetch(`${ASSET}${name}.png`);
     if (!response.ok) return;
     // Decode the original bytes to avoid rounding colors through the loaded HTML image.
     const bitmap = await createImageBitmap(await response.blob(), { colorSpaceConversion: 'none' });
@@ -302,8 +311,7 @@ class GameScene extends Phaser.Scene {
     if (!context || !this.sys.isActive()) { bitmap.close(); return; }
     context.drawImage(bitmap, 0, 0);
     bitmap.close();
-    this.menuBackgroundPixels = new Uint32Array(context.getImageData(0, 0, canvas.width, canvas.height).data.buffer);
-    this.updateMenuBackground();
+    return { pixels: new Uint32Array(context.getImageData(0, 0, canvas.width, canvas.height).data.buffer), stride: canvas.width };
   }
 
   private addMenuBackground(): void {
@@ -315,42 +323,59 @@ class GameScene extends Phaser.Scene {
   private updateMenuBackground(): void {
     const image = this.menuBackground, source = this.menuBackgroundPixels;
     if (!image || !source) return;
+    if (!this.drawRaster(image, 'java-menu-background', this.textures.getFrame('background_menu'), source, 0, 0, 2)) {
+      image.setTexture('background_menu').setPosition(0, 0).setDisplaySize(WIDTH, HEIGHT);
+    }
+  }
+
+  private drawRaster(image: Phaser.GameObjects.Image, name: string, frame: Phaser.Textures.Frame,
+    source: RasterSource, x: number, y: number, scale: number): boolean {
     const camera = this.cameras.main, zoom = camera.zoom;
-    const x = Math.round(-camera.scrollX * zoom), y = Math.round(-camera.scrollY * zoom);
-    const base = this.textures.getFrame('background_menu');
-    let width = Math.min(camera.width - x, Math.ceil(WIDTH * zoom));
-    let height = Math.min(camera.height - y, Math.ceil(HEIGHT * zoom));
-    while (width > 0 && javaImageSample(x + width - 1, 0, x, zoom, base.width, base.height) >= base.width) width--;
-    while (height > 0 && javaImageSample(y + height - 1, 0, y, zoom, base.height, base.width) >= base.height) height--;
+    const ox = Math.round(-camera.scrollX * zoom), oy = Math.round(-camera.scrollY * zoom);
+    const sampleZoom = zoom * scale / 2;
+    const left = Math.max(0, Math.floor(ox + x * zoom)), top = Math.max(0, Math.floor(oy + y * zoom));
+    const right = Math.min(camera.width, Math.ceil(ox + (x + frame.width * scale) * zoom));
+    const bottom = Math.min(camera.height, Math.ceil(oy + (y + frame.height * scale) * zoom));
+    const width = right - left, height = bottom - top;
     const renderer = this.game.renderer;
     const max = renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer ? renderer.getMaxTextureSize() : 4096;
-    if (width <= 0 || height <= 0 || width > max || height > max) {
-      image.setTexture('background_menu').setPosition(0, 0).setDisplaySize(WIDTH, HEIGHT);
-      return;
+    if (width <= 0 || height <= 0 || width > max || height > max) return false;
+    let raster = this.rasterTextures.get(name);
+    if (!raster) {
+      const texture = this.textures.createCanvas(name, width, height);
+      if (!texture) return false;
+      raster = { texture, key: '' };
+      this.rasterTextures.set(name, raster);
     }
-    const key = `${zoom}:${width}:${height}:${x}:${y}`;
-    if (key !== this.menuBackgroundRasterKey) {
-      const texture = this.menuBackgroundRaster ??= this.textures.createCanvas('java-menu-background', width, height) ?? undefined;
-      if (!texture) return;
+    const key = `${frame.name}:${zoom}:${width}:${height}:${x}:${y}:${ox}:${oy}`;
+    if (key !== raster.key) {
+      const texture = raster.texture;
       texture.setSize(width, height);
       const context = texture.getContext(), output = context.createImageData(width, height);
       const pixels = new Uint32Array(output.data.buffer);
-      const columns = Array.from({ length: width }, (_, i) => javaImageSample(x + i, 0, x, zoom, base.width, base.height));
+      const columns = Array.from({ length: width }, (_, column) => javaImageSample(left + column, x * 2 / scale, ox, sampleZoom, frame.width, frame.height));
       for (let row = 0; row < height; row++) {
-        const start = javaImageSample(y + row, 0, y, zoom, base.height, base.width) * base.width;
-        for (let column = 0; column < width; column++) pixels[row * width + column] = source[start + columns[column]];
+        const sy = javaImageSample(top + row, y * 2 / scale, oy, sampleZoom, frame.height, frame.width);
+        if (sy < 0 || sy >= frame.height) continue;
+        const start = (frame.cutY + sy) * source.stride + frame.cutX;
+        for (let column = 0; column < width; column++) {
+          const sx = columns[column];
+          if (sx >= 0 && sx < frame.width) pixels[row * width + column] = source.pixels[start + sx];
+        }
       }
       context.putImageData(output, 0, 0);
       texture.refresh();
-      this.menuBackgroundRasterKey = key;
+      raster.key = key;
     }
-    image.setTexture('java-menu-background').setPosition(0, 0).setDisplaySize(width / zoom, height / zoom);
+    image.setTexture(name).setPosition((left - ox) / zoom, (top - oy) / zoom).setDisplaySize(width / zoom, height / zoom);
+    return true;
   }
 
   private clearMenuItems(): void {
     for (const item of this.menuItems) item.destroy();
     this.menuItems = [];
     this.menuBackground = undefined;
+    this.creditsRasters.clear();
   }
 
   private resetOnPointerUp(item: Phaser.GameObjects.GameObject, reset: () => void, shouldReset: (pointer: Phaser.Input.Pointer) => boolean = () => true): void {
@@ -412,6 +437,30 @@ class GameScene extends Phaser.Scene {
     this.creditsEntities = specs.map(([key, x, y], i) =>
       this.image(x, y, key, Math.floor(this.creditsTick / 25) % [5, 9, 8, 8][i]).setScale(4));
     this.menuItems.push(...this.creditsEntities);
+    for (const [index, image] of [this.creditsImage, ...this.creditsEntities].entries()) {
+      const replacement = this.image(0, 0, image.texture.key).setVisible(false).setDepth(index + 1);
+      image.setDepth(index + 1);
+      this.creditsRasters.set(image, replacement);
+      this.menuItems.push(replacement);
+      const key = image.texture.key;
+      if (!this.creditsPixels.has(key)) {
+        void this.readRasterSource(CREDITS_SOURCES[key as keyof typeof CREDITS_SOURCES]).then(source => {
+          if (!source) return;
+          this.creditsPixels.set(key, source);
+          this.updateCreditsRasters();
+        }).catch(() => {});
+      }
+    }
+    this.updateCreditsRasters();
+  }
+
+  private updateCreditsRasters(): void {
+    for (const [image, replacement] of this.creditsRasters) {
+      const key = image.texture.key, source = this.creditsPixels.get(key);
+      const drawn = !!source && this.drawRaster(replacement, `java-credits-${key}`, image.frame, source, image.x, image.y, image.scaleX);
+      replacement.setVisible(drawn);
+      image.setVisible(!drawn);
+    }
   }
 
   private clipCreditsImage(): void {
@@ -612,6 +661,7 @@ class GameScene extends Phaser.Scene {
         this.clipCreditsImage();
       }
       this.creditsEntities.forEach((image, i) => image.setFrame(Math.floor(this.creditsTick / 25) % [5, 9, 8, 8][i]));
+      this.updateCreditsRasters();
       return;
     }
     if (this.mode !== 'playing' || this.overlay !== 'none') return;
