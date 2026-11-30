@@ -25,6 +25,7 @@ class GameScene extends Phaser.Scene {
   private menuBackground?: Phaser.GameObjects.Image;
   private menuBackgroundPixels?: RasterSource;
   private rasterTextures = new Map<string, RasterTexture>();
+  private buttonGeometry = new WeakMap<Phaser.GameObjects.Image, { texture: string; bounds: Phaser.Geom.Rectangle }>();
   private uiRasterSources = new Map<string, RasterSource>();
   private uiRasters = new Map<Phaser.GameObjects.Image, Phaser.GameObjects.Image>();
   private level!: LevelData;
@@ -230,6 +231,17 @@ class GameScene extends Phaser.Scene {
     });
     this.showMenu();
     this.playSong('menuMusic');
+    for (const [key, name] of [['buttons', 'button_atlas'], ['urm', 'urm_buttons']]) {
+      void this.readRasterSource(name).then(source => {
+        if (!source) return;
+        this.uiRasterSources.set(key, source);
+        for (const item of [...this.menuItems, ...this.overlayItems]) {
+          if (item instanceof Phaser.GameObjects.Image && this.buttonGeometry.get(item)?.texture === key) {
+            this.setMenuButtonFrame(item, item.getData('menuFrame'));
+          }
+        }
+      }).catch(() => {});
+    }
     void this.readRasterSource('background_menu').then(source => {
       this.menuBackgroundPixels = source;
       this.updateMenuBackground();
@@ -243,12 +255,25 @@ class GameScene extends Phaser.Scene {
   private interactive(image: Phaser.GameObjects.Image): Phaser.GameObjects.Image {
     return image.setInteractive(new Phaser.Geom.Rectangle(0, 0, image.width, image.height), () => {
       const { x, y } = this.gamePoint(this.input.activePointer);
-      return containsRect(image.getBounds(), Math.trunc(x), Math.trunc(y));
+      return containsRect(this.buttonGeometry.get(image)?.bounds ?? image.getBounds(), Math.trunc(x), Math.trunc(y));
     });
+  }
+
+  private menuButton(x: number, y: number, key: string, frame: number, depth = 0): Phaser.GameObjects.Image {
+    const button = this.image(x, y, key, frame).setScale(2).setDepth(depth);
+    this.buttonGeometry.set(button, { texture: key, bounds: button.getBounds() });
+    return this.interactive(button);
   }
 
   private setMenuButtonFrame(image: Phaser.GameObjects.Image, number: number): void {
     image.setData('menuFrame', number);
+    const geometry = this.buttonGeometry.get(image);
+    if (geometry) {
+      const { texture, bounds: { x, y } } = geometry, source = this.uiRasterSources.get(texture);
+      const frame = this.textures.getFrame(texture, number);
+      if (source && this.drawRaster(image, `java-button-${texture}-${x}-${y}`, frame, source, x, y, 2)) return;
+      image.setTexture(texture, number).setPosition(x, y).setScale(2);
+    }
     const camera = this.cameras.main, zoom = camera.zoom, size = this.scale.gameSize;
     const offsetX = Math.round(-camera.scrollX * zoom), offsetY = Math.round(-camera.scrollY * zoom);
     const texture = image.texture, frame = texture.get(number), source = texture.source[0];
@@ -276,7 +301,7 @@ class GameScene extends Phaser.Scene {
     this.updateTileSampling();
     const buttons = [0, 1, 3, 2];
     buttons.forEach((row, i) => {
-      const button = this.interactive(this.image(WIDTH / 2 - 140, (130 + i * 70) * 2, 'buttons', row * 3).setScale(2));
+      const button = this.menuButton(WIDTH / 2 - 140, (130 + i * 70) * 2, 'buttons', row * 3);
       this.setMenuButtonFrame(button, row * 3);
       let pressed = false;
       button.on('pointerover', (pointer: Phaser.Input.Pointer) => { if (!pointer.isDown) this.setMenuButtonFrame(button, row * 3 + (pressed ? 2 : 1)); });
@@ -479,10 +504,10 @@ class GameScene extends Phaser.Scene {
   private uiButton(target: Phaser.GameObjects.GameObject[], key: string, row: number, x: number, y: number, action: () => void, depth = 0): void {
     const id = `${this.mode}:${this.overlay}:${key}:${row}:${x}:${y}`;
     let pressed = this.buttonPressed.get(id) ?? false;
-    const button = this.interactive(this.image(x, y, key, row * 3 + (pressed ? 2 : this.buttonHover.get(id) ? 1 : 0)).setScale(2).setDepth(depth));
+    const button = this.menuButton(x, y, key, row * 3 + (pressed ? 2 : this.buttonHover.get(id) ? 1 : 0), depth);
     this.setMenuButtonFrame(button, row * 3 + (pressed ? 2 : this.buttonHover.get(id) ? 1 : 0));
     const move = (x: number, y: number) => {
-      const over = containsRect(button.getBounds(), Math.trunc(x), Math.trunc(y));
+      const over = containsRect(this.buttonGeometry.get(button)!.bounds, Math.trunc(x), Math.trunc(y));
       this.buttonHover.set(id, over);
       this.setMenuButtonFrame(button, row * 3 + (pressed ? 2 : over ? 1 : 0));
     };
@@ -500,8 +525,10 @@ class GameScene extends Phaser.Scene {
   }
 
   private addAudioControls(target: Phaser.GameObjects.GameObject[], depth = 0): void {
-    const overNavigation = (x: number, y: number) => target.some(item => item instanceof Phaser.GameObjects.Image
-      && item.texture.key === 'urm' && containsRect(item.getBounds(), Math.trunc(x), Math.trunc(y)));
+    const overNavigation = (x: number, y: number) => target.some(item => {
+      const geometry = item instanceof Phaser.GameObjects.Image ? this.buttonGeometry.get(item) : undefined;
+      return geometry?.texture === 'urm' && containsRect(geometry.bounds, Math.trunc(x), Math.trunc(y));
+    });
     const releaseAudio = (pointer: Phaser.Input.Pointer) => {
       const { x, y } = this.gamePoint(pointer);
       return !overNavigation(x, y);
