@@ -164,6 +164,7 @@ class GameScene extends Phaser.Scene {
       this.cameras.main.roundPixels = false;
       this.cameras.main.setViewport(0, 0, size.width, size.height).setOrigin(0, 0).setZoom(zoom)
         .setScroll(-centerOffset(size.width, WIDTH, zoom) / zoom, -centerOffset(size.height, HEIGHT, zoom) / zoom);
+      this.clipCreditsImage();
       const shade = this.overlayItems[0];
       if (shade instanceof Phaser.GameObjects.Rectangle) this.setRasterRect(shade, 0, 0, WIDTH, HEIGHT);
       if (this.healthBar?.scene && this.powerBar?.scene && this.character) this.updateBars();
@@ -339,10 +340,20 @@ class GameScene extends Phaser.Scene {
     this.creditsImage = this.image(0, HEIGHT, 'credits_list').setScale(2);
     this.creditsImage.x = WIDTH / 2 - this.creditsImage.displayWidth / 2;
     this.menuItems.push(this.creditsImage);
+    this.clipCreditsImage();
     const specs: [string, number, number][] = [['player', 83, 716], ['crabby', 249, 672], ['pinkstar', 1164, 672], ['shark', 1331, 716]];
     this.creditsEntities = specs.map(([key, x, y], i) =>
       this.image(x, y, key, Math.floor(this.creditsTick / 25) % [5, 9, 8, 8][i]).setScale(4));
     this.menuItems.push(...this.creditsEntities);
+  }
+
+  private clipCreditsImage(): void {
+    const image = this.creditsImage;
+    if (!image) return;
+    const camera = this.cameras.main;
+    const visibleRows = Math.ceil((camera.height / camera.zoom + camera.scrollY - image.y) / image.scaleY);
+    if (visibleRows > 0 && visibleRows < image.height) image.setCrop(0, 0, image.width, visibleRows);
+    else image.setCrop();
   }
 
   private uiButton(target: Phaser.GameObjects.GameObject[], key: string, row: number, x: number, y: number, action: () => void, depth = 0): void {
@@ -528,7 +539,11 @@ class GameScene extends Phaser.Scene {
         this.creditsOffset = Math.fround(this.creditsOffset - Math.fround(0.2));
         this.creditsTick++;
       }
-      if (this.creditsImage) this.creditsImage.y = Math.trunc(Math.fround(HEIGHT + this.creditsOffset));
+      const creditsY = Math.trunc(Math.fround(HEIGHT + this.creditsOffset));
+      if (this.creditsImage && this.creditsImage.y !== creditsY) {
+        this.creditsImage.y = creditsY;
+        this.clipCreditsImage();
+      }
       this.creditsEntities.forEach((image, i) => image.setFrame(Math.floor(this.creditsTick / 25) % [5, 9, 8, 8][i]));
       return;
     }
