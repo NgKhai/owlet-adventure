@@ -45,7 +45,10 @@ jobs:
       - name: Build all backend services
         working-directory: backend
         run: sh ./mvnw --batch-mode --no-transfer-progress verify
-      - name: Check backend health endpoints
+      - name: Start PostgreSQL for progress-service
+        working-directory: backend
+        run: docker compose up -d --wait --wait-timeout 60
+      - name: Check backend health, catalog and registration
         working-directory: backend
         run: |
           pids=()
@@ -67,6 +70,23 @@ jobs:
             fi
             echo "$service UP"
           done
+
+          curl --fail --silent --show-error http://127.0.0.1:8081/v1/levels |
+            jq -e '. == [range(1; 6) | {levelId: ("level-0" + tostring), version: 1, sortOrder: .}]'
+
+          endpoint=http://127.0.0.1:8081/v1/accounts
+          register() {
+            curl --silent --show-error --output registration.json --write-out '%{http_code}' \
+              -H 'Content-Type: application/json' --data "$1" "$endpoint"
+          }
+          test "$(register '{"username":"  CI_Player  ","password":"ci-only-password"}')" = 201
+          jq -e '.username == "ci_player" and (.id | type == "string") and (keys == ["id","username"])' registration.json
+          test "$(register '{"username":"ci_player","password":"different-password"}')" = 409
+          test "$(register '{"username":"short_password","password":"short"}')" = 400
+          stored=$(docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owlet_progress \
+            -d owlet_progress -At -c "SELECT password_hash FROM account WHERE username = 'ci_player';")
+          [[ "$stored" == '$2'* && ${#stored} -eq 60 ]]
+          echo "Account registration, duplicate handling and password hashing passed"
       - name: Package release files
         run: |
           mkdir -p release

@@ -14,7 +14,7 @@ Từ thư mục `backend/`, build cả ba ứng dụng trên Windows.
 .\mvnw.cmd verify
 ```
 
-Trên Linux hoặc macOS, dùng `sh ./mvnw verify`. Sau lần build đầu, mở terminal riêng cho mỗi ứng dụng cần chạy.
+Trên Linux hoặc macOS, dùng `sh ./mvnw verify`. Sau lần build đầu, khởi động PostgreSQL trước khi chạy `progress-service`. Mở terminal riêng cho mỗi ứng dụng cần chạy.
 
 ```text
 java -jar progress-service/target/progress-service-0.1.0-SNAPSHOT.jar
@@ -22,4 +22,27 @@ java -jar leaderboard-service/target/leaderboard-service-0.1.0-SNAPSHOT.jar
 java -jar match-service/target/match-service-0.1.0-SNAPSHOT.jar
 ```
 
-Health check trả về `{"status":"UP"}` khi ứng dụng đã khởi động. Có thể đặt biến môi trường `PORT` cho từng tiến trình để đổi cổng. Khung hiện tại chạy trực tiếp bằng JDK. PostgreSQL và Kafka sẽ được cấu hình cùng các tính năng dùng chúng.
+Health check trả về `{"status":"UP"}` khi ứng dụng đã khởi động. Có thể đặt biến môi trường `PORT` cho từng tiến trình để đổi cổng.
+
+## PostgreSQL local
+
+Từ thư mục `backend/`, mở Docker Desktop rồi chạy:
+
+```text
+docker compose up -d --wait
+docker compose exec -T postgres psql -U owlet_progress -d owlet_progress -c "SELECT 1;"
+```
+
+Database `owlet_progress` có địa chỉ `127.0.0.1:5432`. Mật khẩu mặc định `owlet_local` dành cho local. Có thể đặt biến `OWLET_POSTGRES_PASSWORD` trước lần khởi tạo volume đầu tiên.
+
+Khi `progress-service` khởi động, Flyway tạo bảng `level` và nạp 5 màn. Có thể kiểm tra từ thư mục `backend/`:
+
+```text
+docker compose exec -T postgres psql -U owlet_progress -d owlet_progress -c "SELECT level_id, version, sort_order FROM level ORDER BY sort_order;"
+```
+
+Sau khi `progress-service` khởi động, gọi `GET http://localhost:8081/v1/levels` để đọc danh mục từ PostgreSQL. API trả một mảng JSON theo thứ tự màn, với các trường `levelId`, `version` và `sortOrder`.
+
+`progress-service` dùng cùng biến mật khẩu `OWLET_POSTGRES_PASSWORD` với Compose. Với PostgreSQL trên máy khác, có thể cấu hình JDBC URL bằng `OWLET_PROGRESS_DB_URL` và tên người dùng bằng `OWLET_PROGRESS_DB_USER`.
+
+`docker compose down` dừng và gỡ container, giữ dữ liệu trong volume `owlet-backend_postgres-data`. Tùy chọn `-v` xóa volume và dữ liệu.
