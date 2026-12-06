@@ -48,7 +48,7 @@ jobs:
       - name: Start PostgreSQL for progress-service
         working-directory: backend
         run: docker compose up -d --wait --wait-timeout 60
-      - name: Check backend health endpoints
+      - name: Check backend health, catalog and registration
         working-directory: backend
         run: |
           pids=()
@@ -73,9 +73,7 @@ jobs:
 
           curl --fail --silent --show-error http://127.0.0.1:8081/v1/levels |
             jq -e '. == [range(1; 6) | {levelId: ("level-0" + tostring), version: 1, sortOrder: .}]'
-      - name: Verify account registration
-        working-directory: backend
-        run: |
+
           endpoint=http://127.0.0.1:8081/v1/accounts
           register() {
             curl --silent --show-error --output registration.json --write-out '%{http_code}' \
@@ -88,6 +86,7 @@ jobs:
           stored=$(docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owlet_progress \
             -d owlet_progress -At -c "SELECT password_hash FROM account WHERE username = 'ci_player';")
           [[ "$stored" == '$2'* && ${#stored} -eq 60 ]]
+          echo "Account registration, duplicate handling and password hashing passed"
       - name: Package release files
         run: |
           mkdir -p release
