@@ -70,6 +70,9 @@ jobs:
             fi
             echo "$service UP"
           done
+
+          curl --fail --silent --show-error http://127.0.0.1:8081/v1/levels |
+            jq -e '. == [range(1; 6) | {levelId: ("level-0" + tostring), version: 1, sortOrder: .}]'
       - name: Package release files
         run: |
           mkdir -p release

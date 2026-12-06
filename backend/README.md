@@ -41,6 +41,8 @@ Khi `progress-service` khởi động, Flyway tạo bảng `level` và nạp 5 m
 docker compose exec -T postgres psql -U owlet_progress -d owlet_progress -c "SELECT level_id, version, sort_order FROM level ORDER BY sort_order;"
 ```
 
+Sau khi `progress-service` khởi động, gọi `GET http://localhost:8081/v1/levels` để đọc danh mục từ PostgreSQL. API trả một mảng JSON theo thứ tự màn, với các trường `levelId`, `version` và `sortOrder`.
+
 `progress-service` dùng cùng biến mật khẩu `OWLET_POSTGRES_PASSWORD` với Compose. Với PostgreSQL trên máy khác, có thể cấu hình JDBC URL bằng `OWLET_PROGRESS_DB_URL` và tên người dùng bằng `OWLET_PROGRESS_DB_USER`.
 
 `docker compose down` dừng và gỡ container, giữ dữ liệu trong volume `owlet-backend_postgres-data`. Tùy chọn `-v` xóa volume và dữ liệu.
