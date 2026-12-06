@@ -10,6 +10,10 @@ npm run dev
 
 Mở địa chỉ được in trong terminal (mặc định là http://127.0.0.1:5173/).
 
+Để thử đăng ký, khởi động PostgreSQL và `progress-service` theo [hướng dẫn backend](../backend/README.md), rồi chọn **SIGN UP** ở menu. Vite chuyển yêu cầu `POST /v1/accounts` tới backend tại `127.0.0.1:8081`. Khi phục vụ bản build trên máy chủ, cấu hình reverse proxy cùng origin cho đường dẫn này. Bạn có thể chọn chơi ngay từ menu khi backend đang dừng.
+
+Khung và nút đăng ký dùng sprite menu của game. Hai sprite viền ô nhập đến từ bộ [Pixemith Free Pixel UI Pack](https://arslaneren-dev.itch.io/free-pixel-ui-pack) của ArslanEren-Dev. Giấy phép CC0 gốc nằm trong `assets/registration-ui/`.
+
 Điều khiển: **A/D** để di chuyển, **Space** để nhảy, chuột trái để đánh, chuột phải để dùng đòn mạnh và **Esc** để tạm dừng.
 
 ```sh

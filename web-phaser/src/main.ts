@@ -8,6 +8,7 @@ import { DialogueEffects, type DialogueEffect, Rain, ShipMotion } from './effect
 import { Player, type PlayerHooks } from './player.ts';
 import { MouseClicks, cameraOffset, canHandleClick, canHandleKey, centerOffset, containsRect, gameCoordinate, javaFillRect, spriteTopEdge, updatePlaying, type PlayingOverlay, type PlayingSteps } from './playing.ts';
 import { javaImageSample, shouldBiasImageAxis, shouldRaiseImageAxis, splitImageAxis } from './imageSampling.ts';
+import { drawRegistrationArt, registrationButton } from './registration.ts';
 
 const WIDTH = 1664;
 const HEIGHT = 896;
@@ -195,7 +196,10 @@ class GameScene extends Phaser.Scene {
       for (const item of [...this.menuItems, ...this.overlayItems]) if (item instanceof Phaser.GameObjects.Image && item.getData('menuFrame') !== undefined) this.setMenuButtonFrame(item, item.getData('menuFrame'));
     };
     this.scale.on('resize', resizeCamera);
-    this.events.once('shutdown', () => this.scale.off('resize', resizeCamera));
+    this.events.once('shutdown', () => {
+      this.scale.off('resize', resizeCamera);
+      registrationButton.hidden = true;
+    });
     resizeCamera(this.scale.gameSize);
     this.sound.pauseOnBlur = false;
     for (const [key, field] of [['A', 'left'], ['D', 'right'], ['SPACE', 'jump']] as const) {
@@ -229,6 +233,11 @@ class GameScene extends Phaser.Scene {
       if (pointer.button === 0) this.animation.attacking = true;
       else if (pointer.button === 2) this.character.powerAttack();
     });
+    drawRegistrationArt(
+      this.textures.get('buttons').getSourceImage() as HTMLImageElement,
+      this.textures.get('game_completed').getSourceImage() as HTMLImageElement,
+      this.textures.get('menu_background').getSourceImage() as HTMLImageElement,
+    );
     this.showMenu();
     this.playSong('menuMusic');
     for (const [key, name] of [['buttons', 'button_atlas'], ['urm', 'urm_buttons'], ['soundButton', 'sound_button'], ['volume_buttons', 'volume_buttons']]) {
@@ -294,6 +303,7 @@ class GameScene extends Phaser.Scene {
 
   private showMenu(): void {
     this.mode = 'menu';
+    registrationButton.hidden = false;
     this.addMenuBackground();
     const panel = this.image(0, 50, 'menu_background').setScale(2);
     panel.x = WIDTH / 2 - panel.displayWidth / 2;
@@ -400,6 +410,7 @@ class GameScene extends Phaser.Scene {
   }
 
   private clearMenuItems(): void {
+    registrationButton.hidden = true;
     for (const item of this.menuItems) item.destroy();
     this.menuItems = [];
     this.menuBackground = undefined;
