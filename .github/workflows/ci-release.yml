@@ -81,6 +81,7 @@ jobs:
           }
           test "$(register '{"username":"  CI_Player  ","password":"ci-only-password"}')" = 201
           jq -e '.username == "ci_player" and (.id | type == "string") and (keys == ["id","username"])' registration.json
+          account_id=$(jq -er .id registration.json)
           test "$(register '{"username":"ci_player","password":"different-password"}')" = 409
           test "$(register '{"username":"short_password","password":"short"}')" = 400
           stored=$(docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owlet_progress \
@@ -108,7 +109,7 @@ jobs:
               "$@" http://127.0.0.1:8081/v1/sessions/current
           }
           test "$(current_session -H "Authorization: Bearer $token")" = 200
-          jq -e --arg id "$(jq -er .id registration.json)" \
+          jq -e --arg id "$account_id" \
             '. == {id: $id, username: "ci_player"}' current-session.json
           test "$(current_session)" = 401
           test "$(current_session -H 'Authorization: Bearer invalid')" = 401
