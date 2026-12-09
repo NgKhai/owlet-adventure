@@ -45,4 +45,8 @@ Sau khi `progress-service` khởi động, gọi `GET http://localhost:8081/v1/l
 
 `progress-service` dùng cùng biến mật khẩu `OWLET_POSTGRES_PASSWORD` với Compose. Với PostgreSQL trên máy khác, có thể cấu hình JDBC URL bằng `OWLET_PROGRESS_DB_URL` và tên người dùng bằng `OWLET_PROGRESS_DB_USER`.
 
+## Đăng nhập
+
+Gửi JSON gồm `username` và `password` tới `POST /v1/sessions`. Thông tin đúng trả HTTP `201` cùng `token` và `expiresAt` (UTC, sau một giờ). Sai thông tin trả `401`. Phản hồi chứa token có `Cache-Control: no-store`, còn PostgreSQL lưu bản băm SHA-256 của token.
+
 `docker compose down` dừng và gỡ container, giữ dữ liệu trong volume `owlet-backend_postgres-data`. Tùy chọn `-v` xóa volume và dữ liệu.

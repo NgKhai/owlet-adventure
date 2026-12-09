@@ -48,7 +48,7 @@ jobs:
       - name: Start PostgreSQL for progress-service
         working-directory: backend
         run: docker compose up -d --wait --wait-timeout 60
-      - name: Check backend health, catalog and registration
+      - name: Check backend health, catalog and account APIs
         working-directory: backend
         run: |
           pids=()
@@ -87,6 +87,21 @@ jobs:
             -d owlet_progress -At -c "SELECT password_hash FROM account WHERE username = 'ci_player';")
           [[ "$stored" == '$2'* && ${#stored} -eq 60 ]]
           echo "Account registration, duplicate handling and password hashing passed"
+
+          login() {
+            curl --silent --show-error --output login.json --write-out '%{http_code}' \
+              -H 'Content-Type: application/json' --data "$1" http://127.0.0.1:8081/v1/sessions
+          }
+          test "$(login '{"username":"ci_player","password":"wrong-ci-password"}')" = 401
+          test "$(login '{"username":"missing_player","password":"ci-only-password"}')" = 401
+          test "$(login '{"username":"  CI_Player  ","password":"ci-only-password"}')" = 201
+          token=$(jq -er '.token | select(test("^[A-Za-z0-9_-]{43}$"))' login.json)
+          jq -e '(.expiresAt | type == "string") and (keys == ["expiresAt","token"])' login.json
+          digest=$(printf '%s' "$token" | sha256sum | cut -d ' ' -f 1)
+          stored=$(docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owlet_progress \
+            -d owlet_progress -At -c "SELECT encode(token_hash, 'hex') FROM session WHERE expires_at BETWEEN now() + interval '59 minutes' AND now() + interval '61 minutes';")
+          test "$digest" = "$stored"
+          echo "Login, rejection, token hash and expiry passed"
       - name: Package release files
         run: |
           mkdir -p release
