@@ -8,7 +8,7 @@ import { DialogueEffects, type DialogueEffect, Rain, ShipMotion } from './effect
 import { Player, type PlayerHooks } from './player.ts';
 import { MouseClicks, cameraOffset, canHandleClick, canHandleKey, centerOffset, containsRect, gameCoordinate, javaFillRect, spriteTopEdge, updatePlaying, type PlayingOverlay, type PlayingSteps } from './playing.ts';
 import { javaImageSample, shouldBiasImageAxis, shouldRaiseImageAxis, splitImageAxis } from './imageSampling.ts';
-import { drawRegistrationArt, registrationButton } from './registration.ts';
+import { drawRegistrationArt, setAccountMenuVisible } from './registration.ts';
 
 const WIDTH = 1664;
 const HEIGHT = 896;
@@ -198,7 +198,7 @@ class GameScene extends Phaser.Scene {
     this.scale.on('resize', resizeCamera);
     this.events.once('shutdown', () => {
       this.scale.off('resize', resizeCamera);
-      registrationButton.hidden = true;
+      setAccountMenuVisible(false);
     });
     resizeCamera(this.scale.gameSize);
     this.sound.pauseOnBlur = false;
@@ -303,7 +303,7 @@ class GameScene extends Phaser.Scene {
 
   private showMenu(): void {
     this.mode = 'menu';
-    registrationButton.hidden = false;
+    setAccountMenuVisible(true);
     this.addMenuBackground();
     const panel = this.image(0, 50, 'menu_background').setScale(2);
     panel.x = WIDTH / 2 - panel.displayWidth / 2;
@@ -410,7 +410,7 @@ class GameScene extends Phaser.Scene {
   }
 
   private clearMenuItems(): void {
-    registrationButton.hidden = true;
+    setAccountMenuVisible(false);
     for (const item of this.menuItems) item.destroy();
     this.menuItems = [];
     this.menuBackground = undefined;

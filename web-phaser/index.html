@@ -9,7 +9,11 @@
 </head>
 <body>
   <div id="game"></div>
-  <button id="open-registration" type="button" aria-label="Sign up" hidden><canvas aria-hidden="true"></canvas></button>
+  <div id="account-menu" hidden>
+    <p id="account-status" role="status"></p>
+    <button id="open-login" type="button" aria-label="Sign in"><canvas aria-hidden="true"></canvas></button>
+    <button id="open-registration" type="button" aria-label="Sign up"><canvas aria-hidden="true"></canvas></button>
+  </div>
   <dialog id="registration" aria-labelledby="registration-title">
     <form id="registration-form">
       <h2 id="registration-title" aria-label="Sign up"><canvas aria-hidden="true"></canvas></h2>

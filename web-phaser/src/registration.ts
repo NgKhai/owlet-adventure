@@ -1,10 +1,22 @@
-export const registrationButton = document.querySelector<HTMLButtonElement>('#open-registration')!;
+import { getCurrentAccount, signIn, type PlayerSession } from './session.ts';
+
+const accountMenu = document.querySelector<HTMLDivElement>('#account-menu')!;
+const accountStatus = document.querySelector<HTMLParagraphElement>('#account-status')!;
+const registrationButton = document.querySelector<HTMLButtonElement>('#open-registration')!;
+const loginButton = document.querySelector<HTMLButtonElement>('#open-login')!;
 const dialog = document.querySelector<HTMLDialogElement>('#registration')!;
 const form = document.querySelector<HTMLFormElement>('#registration-form')!;
 const username = document.querySelector<HTMLInputElement>('#registration-username')!;
 const password = document.querySelector<HTMLInputElement>('#registration-password')!;
 const status = document.querySelector<HTMLParagraphElement>('#registration-status')!;
 const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+const heading = document.querySelector<HTMLHeadingElement>('#registration-title')!;
+const title = heading.querySelector('canvas')!;
+const hints = [document.querySelector('#username-hint')!, document.querySelector('#password-hint')!] as HTMLElement[];
+let mode: 'register' | 'login' = 'register';
+let pending: AbortController | undefined;
+let session: PlayerSession | undefined;
+let expiry: ReturnType<typeof setTimeout> | undefined;
 
 const BUTTON_WIDTH = 140;
 const BUTTON_HEIGHT = 56;
@@ -22,6 +34,11 @@ export function drawRegistrationArt(atlas: CanvasImageSource, completed: CanvasI
   canvas.height = BUTTON_HEIGHT;
   const image = canvas.getContext('2d')!;
   image.imageSmoothingEnabled = false;
+  const loginCanvas = loginButton.querySelector('canvas')!;
+  loginCanvas.width = canvas.width;
+  loginCanvas.height = canvas.height;
+  const loginImage = loginCanvas.getContext('2d')!;
+  loginImage.imageSmoothingEnabled = false;
 
   const panel = document.createElement('canvas');
   const topBeam = 23;
@@ -75,17 +92,71 @@ export function drawRegistrationArt(atlas: CanvasImageSource, completed: CanvasI
     }
     letter.putImageData(pixels, 0, 0);
     image.drawImage(glyph, frameX + 51, 14 + shift, 15, 17);
+    loginImage.drawImage(canvas, frameX, 0, BUTTON_WIDTH, BUTTON_HEIGHT, frameX, 0, BUTTON_WIDTH, BUTTON_HEIGHT);
+    loginImage.drawImage(plate, 91, 12, 32, 26, frameX + 91, 12, 32, 26);
+    loginImage.drawImage(canvas, frameX + 34, 14 + shift, 15, 17, frameX + 91, 14 + shift, 15, 17);
+    loginImage.drawImage(canvas, frameX + 68, 14 + shift, 15, 17, frameX + 108, 14 + shift, 15, 17);
   }
 
-  const title = dialog.querySelector<HTMLCanvasElement>('h2 canvas')!;
   title.width = BUTTON_WIDTH;
   title.height = BUTTON_HEIGHT;
-  title.getContext('2d')!.drawImage(canvas, 0, 0, BUTTON_WIDTH, BUTTON_HEIGHT, 0, 0, BUTTON_WIDTH, BUTTON_HEIGHT);
 }
 
-registrationButton.addEventListener('click', () => dialog.showModal());
+function expireSession(): void {
+  session = undefined;
+  clearTimeout(expiry);
+  expiry = undefined;
+  loginButton.hidden = false;
+  accountStatus.textContent = 'Session expired. Playing as guest.';
+}
+
+export function setAccountMenuVisible(visible: boolean): void {
+  accountMenu.hidden = !visible;
+  if (!visible || !session) return;
+  const current = session;
+  if (current.expiresAt <= Date.now()) {
+    expireSession();
+    return;
+  }
+  void getCurrentAccount(current.token).then(account => {
+    if (session === current && !account) expireSession();
+  }).catch(() => {}); // A temporary network failure does not invalidate the session.
+}
+
+function openAccountDialog(nextMode: 'register' | 'login', button: HTMLButtonElement): void {
+  pending?.abort();
+  pending = undefined;
+  mode = nextMode;
+  const registering = mode === 'register';
+  const label = registering ? 'Sign up' : 'Sign in';
+  heading.setAttribute('aria-label', label);
+  const image = title.getContext('2d')!;
+  image.clearRect(0, 0, BUTTON_WIDTH, BUTTON_HEIGHT);
+  image.drawImage(button.querySelector('canvas')!, 0, 0, BUTTON_WIDTH, BUTTON_HEIGHT, 0, 0, BUTTON_WIDTH, BUTTON_HEIGHT);
+  form.reset();
+  username.minLength = registering ? 3 : 0;
+  password.minLength = registering ? 12 : 0;
+  password.autocomplete = registering ? 'new-password' : 'current-password';
+  [username, password].forEach((input, index) => {
+    const hint = hints[index];
+    hint.hidden = !registering;
+    if (registering) input.setAttribute('aria-describedby', hint.id);
+    else input.removeAttribute('aria-describedby');
+  });
+  submit.textContent = registering ? 'Create account' : 'Sign in';
+  submit.disabled = false;
+  status.textContent = '';
+  dialog.showModal();
+}
+
+registrationButton.addEventListener('click', () => openAccountDialog('register', registrationButton));
+loginButton.addEventListener('click', () => openAccountDialog('login', loginButton));
 document.querySelector('#close-registration')!.addEventListener('click', () => dialog.close());
-dialog.addEventListener('close', () => { password.value = ''; });
+dialog.addEventListener('close', () => {
+  if (dialog.open) return;
+  pending?.abort();
+  password.value = '';
+});
 // Phaser also handles mouse and touch events on window, outside its canvas.
 for (const type of ['keydown', 'keyup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'touchcancel']) {
   dialog.addEventListener(type, event => event.stopPropagation());
@@ -95,15 +166,36 @@ form.addEventListener('submit', async event => {
   event.preventDefault();
   if (submit.disabled) return;
 
+  const request = new AbortController();
+  pending = request;
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10000)]);
   submit.disabled = true;
-  status.textContent = 'Creating account…';
+  status.textContent = mode === 'login' ? 'Signing in…' : 'Creating account…';
   try {
+    if (mode === 'login') {
+      const next = await signIn(username.value, password.value, signal);
+      if (request.signal.aborted) return;
+      if (!next) {
+        status.textContent = 'Sign-in failed. Check your username and password.';
+        return;
+      }
+      clearTimeout(expiry);
+      session = next;
+      expiry = setTimeout(expireSession, Math.max(0, next.expiresAt - Date.now()));
+      accountStatus.textContent = `Signed in as ${next.account.username}`;
+      loginButton.hidden = true;
+      dialog.close();
+      registrationButton.focus();
+      return;
+    }
+
     const response = await fetch('/v1/accounts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username: username.value, password: password.value }),
-      signal: AbortSignal.timeout(10000),
+      signal,
     });
+    if (request.signal.aborted) return;
 
     if (response.status === 201) {
       form.reset();
@@ -116,8 +208,11 @@ form.addEventListener('submit', async event => {
       status.textContent = 'Could not create your account. Try again.';
     }
   } catch {
-    status.textContent = 'No response from the server. Try again.';
+    if (!request.signal.aborted) status.textContent = 'Could not complete the request. Try again.';
   } finally {
-    submit.disabled = false;
+    if (pending === request) {
+      pending = undefined;
+      submit.disabled = false;
+    }
   }
 });

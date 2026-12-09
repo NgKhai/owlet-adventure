@@ -1,9 +1,31 @@
-#open-registration {
+#account-menu {
   position: fixed;
   right: max(1rem, env(safe-area-inset-right));
   bottom: max(1rem, env(safe-area-inset-bottom));
-  width: 8.75rem;
-  height: 3.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem 0.45rem;
+  max-width: calc(100% - 2rem);
+}
+
+#account-menu[hidden] { display: none; }
+
+#account-status {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+  font: 700 0.85rem/1.4 system-ui, sans-serif;
+  color: #fff3d6;
+  text-shadow: -1px 1px #33323d, 1px 1px #33323d, 0 -1px #33323d;
+}
+
+#account-status:empty { display: none; }
+
+#account-menu button {
+  width: min(8.75rem, 42vw);
+  aspect-ratio: 5 / 2;
   overflow: hidden;
   padding: 0;
   border: 0;
@@ -11,16 +33,16 @@
   cursor: pointer;
 }
 
-#open-registration canvas {
+#account-menu button canvas {
   width: 300%;
   height: 100%;
   image-rendering: pixelated;
   pointer-events: none;
 }
 
-#open-registration:hover canvas,
-#open-registration:focus-visible canvas { transform: translateX(calc(-100% / 3)); }
-#open-registration:active canvas { transform: translateX(calc(-200% / 3)); }
+#account-menu button:hover canvas,
+#account-menu button:focus-visible canvas { transform: translateX(calc(-100% / 3)); }
+#account-menu button:active canvas { transform: translateX(calc(-200% / 3)); }
 
 #registration {
   color: #fff3d6;
@@ -109,7 +131,7 @@
 }
 
 #registration :focus-visible,
-#open-registration:focus-visible {
+#account-menu button:focus-visible {
   outline: 2px solid #33323d;
   outline-offset: 2px;
 }
