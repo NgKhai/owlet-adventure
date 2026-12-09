@@ -372,8 +372,9 @@ class GameScene extends Phaser.Scene {
     const ox = Math.round(-camera.scrollX * zoom), oy = Math.round(-camera.scrollY * zoom);
     const sampleZoom = zoom * scale / 2;
     const left = Math.max(0, Math.floor(ox + x * zoom)), top = Math.max(0, Math.floor(oy + y * zoom));
-    const right = Math.min(camera.width, Math.ceil(ox + (x + frame.width * scale) * zoom));
-    const bottom = Math.min(camera.height, Math.ceil(oy + (y + frame.height * scale) * zoom));
+    // Canvas pixel buffers use integer dimensions even when the camera viewport is fractional.
+    const right = Math.min(Math.floor(camera.width), Math.ceil(ox + (x + frame.width * scale) * zoom));
+    const bottom = Math.min(Math.floor(camera.height), Math.ceil(oy + (y + frame.height * scale) * zoom));
     const width = right - left, height = bottom - top;
     const renderer = this.game.renderer;
     const max = renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer ? renderer.getMaxTextureSize() : 4096;
