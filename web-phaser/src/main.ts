@@ -429,11 +429,14 @@ class GameScene extends Phaser.Scene {
 
   private playSong(key: string): void {
     this.song?.destroy();
+    this.song = undefined;
+    if (!this.cache.audio.exists(key)) return;
     this.song = this.sound.add(key, { loop: true, volume: audioVolume(this.volume), mute: this.musicMuted }) as Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound;
     this.song.play();
   }
 
   private playEffect(key: string): void {
+    if (!this.cache.audio.exists(key)) return;
     let effect = this.effects.get(key);
     if (!effect) {
       effect = this.sound.add(key, { volume: audioVolume(this.volume), mute: this.effectsMuted }) as Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound;
