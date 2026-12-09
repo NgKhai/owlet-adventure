@@ -8,13 +8,17 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -22,6 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 class SessionController {
 
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final Pattern BEARER_TOKEN = Pattern.compile("(?i:Bearer) +([A-Za-z0-9_-]{43})");
     // Check BCrypt even for an unknown username to avoid a fast rejection path.
     private static final String UNKNOWN_ACCOUNT_HASH = AccountCredentials.PASSWORDS.encode(UUID.randomUUID().toString());
 
@@ -66,6 +71,37 @@ class SessionController {
                 .body(new CreatedSession(token, expiresAt));
     }
 
+    @GetMapping("/v1/sessions/current")
+    ResponseEntity<CurrentAccount> current(@RequestHeader HttpHeaders headers) {
+        var authorization = headers.get(HttpHeaders.AUTHORIZATION);
+        if (authorization == null || authorization.size() != 1) {
+            return unauthorizedSession();
+        }
+        var bearer = BEARER_TOKEN.matcher(authorization.getFirst());
+        if (!bearer.matches()) {
+            return unauthorizedSession();
+        }
+
+        return jdbc.sql("""
+                SELECT account.id, account.username
+                FROM session
+                JOIN account ON account.id = session.account_id
+                WHERE session.token_hash = :tokenHash AND session.expires_at > CURRENT_TIMESTAMP
+                """)
+                .param("tokenHash", hashToken(bearer.group(1)))
+                .query((row, rowNumber) -> new CurrentAccount(row.getObject("id", UUID.class), row.getString("username")))
+                .optional()
+                .map(account -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(account))
+                .orElseGet(SessionController::unauthorizedSession);
+    }
+
+    private static ResponseEntity<CurrentAccount> unauthorizedSession() {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                .cacheControl(CacheControl.noStore())
+                .build();
+    }
+
     private static ResponseStatusException invalidCredentials() {
         return new ResponseStatusException(HttpStatus.UNAUTHORIZED);
     }
@@ -83,4 +119,6 @@ class SessionController {
     record LoginRequest(String username, String password) {}
 
     record CreatedSession(String token, OffsetDateTime expiresAt) {}
+
+    record CurrentAccount(UUID id, String username) {}
 }

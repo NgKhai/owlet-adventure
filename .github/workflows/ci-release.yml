@@ -102,6 +102,21 @@ jobs:
             -d owlet_progress -At -c "SELECT encode(token_hash, 'hex') FROM session WHERE expires_at BETWEEN now() + interval '59 minutes' AND now() + interval '61 minutes';")
           test "$digest" = "$stored"
           echo "Login, rejection, token hash and expiry passed"
+
+          current_session() {
+            curl --silent --show-error --output current-session.json --write-out '%{http_code}' \
+              "$@" http://127.0.0.1:8081/v1/sessions/current
+          }
+          test "$(current_session -H "Authorization: Bearer $token")" = 200
+          jq -e --arg id "$(jq -er .id registration.json)" \
+            '. == {id: $id, username: "ci_player"}' current-session.json
+          test "$(current_session)" = 401
+          test "$(current_session -H 'Authorization: Bearer invalid')" = 401
+          test "$(current_session -H 'Authorization: Bearer AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')" = 401
+          docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owlet_progress -d owlet_progress \
+            -c "UPDATE session SET expires_at = now() - interval '1 minute' WHERE token_hash = decode('$digest', 'hex');"
+          test "$(current_session -H "Authorization: Bearer $token")" = 401
+          echo "Current session and expired-token checks passed"
       - name: Package release files
         run: |
           mkdir -p release
