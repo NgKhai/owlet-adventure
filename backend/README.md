@@ -51,4 +51,19 @@ Gửi JSON gồm `username` và `password` tới `POST /v1/sessions`. Thông tin
 
 Gửi `Authorization: Bearer <token>` tới `GET /v1/sessions/current`. Phiên còn hiệu lực trả HTTP `200` cùng `id` và `username` của tài khoản. Thiếu token, token không hợp lệ hoặc hết hạn đều trả `401`.
 
+## Đọc tiến độ
+
+Gửi cùng Bearer token tới `GET /v1/me/progress`. Tài khoản mới nhận HTTP `200` với dữ liệu sau.
+
+```json
+{
+  "clearedLevelIds": [],
+  "unlockedLevelIds": ["level-01"],
+  "nextLevelId": "level-01",
+  "campaignCompleted": false
+}
+```
+
+Danh sách màn theo thứ tự danh mục. Các màn đã thắng và màn chưa thắng đầu tiên được mở. Khi đã thắng đủ các màn, `nextLevelId` là `null` và `campaignCompleted` là `true`. Flyway V4 tạo bảng `level_clear` để lưu lần hoàn thành đầu tiên theo tài khoản và mã màn, kèm phiên bản đã chơi.
+
 `docker compose down` dừng và gỡ container, giữ dữ liệu trong volume `owlet-backend_postgres-data`. Tùy chọn `-v` xóa volume và dữ liệu.

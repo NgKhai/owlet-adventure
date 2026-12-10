@@ -48,7 +48,7 @@ jobs:
       - name: Start PostgreSQL for progress-service
         working-directory: backend
         run: docker compose up -d --wait --wait-timeout 60
-      - name: Check backend health, catalog and account APIs
+      - name: Check backend health, catalog, account and progress APIs
         working-directory: backend
         run: |
           pids=()
@@ -114,10 +114,40 @@ jobs:
           test "$(current_session)" = 401
           test "$(current_session -H 'Authorization: Bearer invalid')" = 401
           test "$(current_session -H 'Authorization: Bearer AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')" = 401
+
+          progress() {
+            curl --silent --show-error --output progress.json --write-out '%{http_code}' \
+              "$@" http://127.0.0.1:8081/v1/me/progress
+          }
+          empty_progress() {
+            jq -e '. == {clearedLevelIds: [], unlockedLevelIds: ["level-01"], nextLevelId: "level-01", campaignCompleted: false}' progress.json
+          }
+          test "$(progress)" = 401
+          test "$(progress -H "Authorization: Bearer $token")" = 200
+          empty_progress
+
+          docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owlet_progress -d owlet_progress \
+            -c "INSERT INTO level_clear (account_id, level_id, level_version) VALUES ('$account_id', 'level-01', 1);"
+          test "$(progress -H "Authorization: Bearer $token")" = 200
+          jq -e '. == {clearedLevelIds: ["level-01"], unlockedLevelIds: ["level-01", "level-02"], nextLevelId: "level-02", campaignCompleted: false}' progress.json
+
+          test "$(register '{"username":"ci_other_player","password":"ci-only-password"}')" = 201
+          test "$(login '{"username":"ci_other_player","password":"ci-only-password"}')" = 201
+          other_token=$(jq -er '.token' login.json)
+          test "$(progress -H "Authorization: Bearer $other_token")" = 200
+          empty_progress
+
+          docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owlet_progress -d owlet_progress \
+            -c "INSERT INTO level_clear (account_id, level_id, level_version) SELECT '$account_id', level_id, version FROM level WHERE sort_order > 1;"
+          test "$(progress -H "Authorization: Bearer $token")" = 200
+          jq -e '([range(1; 6) | ("level-0" + tostring)]) as $levels | . == {clearedLevelIds: $levels, unlockedLevelIds: $levels, nextLevelId: null, campaignCompleted: true}' progress.json
+
           docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owlet_progress -d owlet_progress \
             -c "UPDATE session SET expires_at = now() - interval '1 minute' WHERE token_hash = decode('$digest', 'hex');"
           test "$(current_session -H "Authorization: Bearer $token")" = 401
           echo "Current session and expired-token checks passed"
+          test "$(progress -H "Authorization: Bearer $token")" = 401
+          echo "Progress defaults, unlocking, account isolation, campaign completion and authorization passed"
       - name: Package release files
         run: |
           mkdir -p release
