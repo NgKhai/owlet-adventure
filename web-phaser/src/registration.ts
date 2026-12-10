@@ -1,8 +1,8 @@
 import { getCurrentAccount, signIn, type PlayerSession } from './session.ts';
 
-const accountMenu = document.querySelector<HTMLDivElement>('#account-menu')!;
+const mainMenu = document.querySelector<HTMLElement>('#main-menu')!;
+const playButton = document.querySelector<HTMLButtonElement>('#menu-play')!;
 const accountStatus = document.querySelector<HTMLParagraphElement>('#account-status')!;
-const registrationButton = document.querySelector<HTMLButtonElement>('#open-registration')!;
 const loginButton = document.querySelector<HTMLButtonElement>('#open-login')!;
 const dialog = document.querySelector<HTMLDialogElement>('#registration')!;
 const form = document.querySelector<HTMLFormElement>('#registration-form')!;
@@ -12,8 +12,11 @@ const status = document.querySelector<HTMLParagraphElement>('#registration-statu
 const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
 const heading = document.querySelector<HTMLHeadingElement>('#registration-title')!;
 const title = heading.querySelector('canvas')!;
+const registrationArt = document.createElement('canvas');
+const switchPrompt = document.querySelector<HTMLSpanElement>('#registration-switch-prompt')!;
+const switchButton = document.querySelector<HTMLButtonElement>('#registration-switch')!;
 const hints = [document.querySelector('#username-hint')!, document.querySelector('#password-hint')!] as HTMLElement[];
-let mode: 'register' | 'login' = 'register';
+let mode: 'register' | 'login' = 'login';
 let pending: AbortController | undefined;
 let session: PlayerSession | undefined;
 let expiry: ReturnType<typeof setTimeout> | undefined;
@@ -29,7 +32,7 @@ const SIGN_UP_GLYPHS = [
 ] as const;
 
 export function drawRegistrationArt(atlas: CanvasImageSource, completed: CanvasImageSource, menu: HTMLImageElement): void {
-  const canvas = registrationButton.querySelector('canvas')!;
+  const canvas = registrationArt;
   canvas.width = BUTTON_WIDTH * 3;
   canvas.height = BUTTON_HEIGHT;
   const image = canvas.getContext('2d')!;
@@ -49,7 +52,9 @@ export function drawRegistrationArt(atlas: CanvasImageSource, completed: CanvasI
   // Join the original top beam to the planks below the baked-in MENU title.
   board.drawImage(menu, 0, 0, panel.width, topBeam, 0, 0, panel.width, topBeam);
   board.drawImage(menu, 0, planks, panel.width, panel.height - topBeam, 0, topBeam, panel.width, panel.height - topBeam);
-  dialog.style.setProperty('--registration-board', `url(${panel.toDataURL()})`);
+  const boardImage = `url(${panel.toDataURL()})`;
+  dialog.style.setProperty('--registration-board', boardImage);
+  mainMenu.style.setProperty('--registration-board', boardImage);
 
   const plate = document.createElement('canvas');
   plate.width = BUTTON_WIDTH;
@@ -110,9 +115,8 @@ function expireSession(): void {
   accountStatus.textContent = 'Session expired. Playing as guest.';
 }
 
-export function setAccountMenuVisible(visible: boolean): void {
-  accountMenu.hidden = !visible;
-  if (!visible || !session) return;
+export function refreshAccountSession(): void {
+  if (!session) return;
   const current = session;
   if (current.expiresAt <= Date.now()) {
     expireSession();
@@ -123,7 +127,7 @@ export function setAccountMenuVisible(visible: boolean): void {
   }).catch(() => {}); // A temporary network failure does not invalidate the session.
 }
 
-function openAccountDialog(nextMode: 'register' | 'login', button: HTMLButtonElement): void {
+function showAccountForm(nextMode: 'register' | 'login'): void {
   pending?.abort();
   pending = undefined;
   mode = nextMode;
@@ -132,8 +136,9 @@ function openAccountDialog(nextMode: 'register' | 'login', button: HTMLButtonEle
   heading.setAttribute('aria-label', label);
   const image = title.getContext('2d')!;
   image.clearRect(0, 0, BUTTON_WIDTH, BUTTON_HEIGHT);
-  image.drawImage(button.querySelector('canvas')!, 0, 0, BUTTON_WIDTH, BUTTON_HEIGHT, 0, 0, BUTTON_WIDTH, BUTTON_HEIGHT);
-  form.reset();
+  const art = registering ? registrationArt : loginButton.querySelector('canvas')!;
+  image.drawImage(art, 0, 0, BUTTON_WIDTH, BUTTON_HEIGHT, 0, 0, BUTTON_WIDTH, BUTTON_HEIGHT);
+  password.value = '';
   username.minLength = registering ? 3 : 0;
   password.minLength = registering ? 12 : 0;
   password.autocomplete = registering ? 'new-password' : 'current-password';
@@ -144,13 +149,19 @@ function openAccountDialog(nextMode: 'register' | 'login', button: HTMLButtonEle
     else input.removeAttribute('aria-describedby');
   });
   submit.textContent = registering ? 'Create account' : 'Sign in';
+  switchPrompt.textContent = registering ? 'Already have an account?' : 'New here?';
+  switchButton.textContent = registering ? 'Sign in' : 'Create an account';
   submit.disabled = false;
   status.textContent = '';
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
+  (username.value ? password : username).focus();
 }
 
-registrationButton.addEventListener('click', () => openAccountDialog('register', registrationButton));
-loginButton.addEventListener('click', () => openAccountDialog('login', loginButton));
+loginButton.addEventListener('click', () => {
+  form.reset();
+  showAccountForm('login');
+});
+switchButton.addEventListener('click', () => showAccountForm(mode === 'login' ? 'register' : 'login'));
 document.querySelector('#close-registration')!.addEventListener('click', () => dialog.close());
 dialog.addEventListener('close', () => {
   if (dialog.open) return;
@@ -185,7 +196,7 @@ form.addEventListener('submit', async event => {
       accountStatus.textContent = `Signed in as ${next.account.username}`;
       loginButton.hidden = true;
       dialog.close();
-      registrationButton.focus();
+      playButton.focus();
       return;
     }
 
@@ -198,8 +209,8 @@ form.addEventListener('submit', async event => {
     if (request.signal.aborted) return;
 
     if (response.status === 201) {
-      form.reset();
-      status.textContent = 'Account created. Close this window to play.';
+      showAccountForm('login');
+      status.textContent = 'Account created. Sign in to continue.';
     } else if (response.status === 409) {
       status.textContent = 'That username is already taken.';
     } else if (response.status === 400) {

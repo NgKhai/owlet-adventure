@@ -1,20 +1,68 @@
-#account-menu {
+#main-menu {
   position: fixed;
-  right: max(1rem, env(safe-area-inset-right));
-  bottom: max(1rem, env(safe-area-inset-bottom));
+  inset: 0;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.25rem 0.45rem;
-  max-width: calc(100% - 2rem);
+  overflow: auto;
+  padding: 0.75rem;
+  box-sizing: border-box;
+  background: #ee99be url('/background_menu.png') center / cover no-repeat;
+  image-rendering: pixelated;
 }
 
-#account-menu[hidden] { display: none; }
+#main-menu[hidden] { display: none; }
+
+.menu-board {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  width: min(100%, 20rem);
+  box-sizing: border-box;
+  margin: auto;
+  padding: 0.6rem 0.25rem 0.4rem;
+  border: solid transparent;
+  border-width: 23px clamp(16px, 6vw, 30px) 30px;
+  border-image: var(--registration-board) 23 30 30 fill stretch;
+}
+
+#game-title {
+  margin: 0 0 0.55rem;
+  color: #ffe2a7;
+  font: 900 clamp(1.1rem, 5.6vw, 1.65rem)/1.15 ui-monospace, monospace;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  text-shadow: 2px 2px #33323d, -1px -1px #33323d, 1px -1px #33323d, -1px 1px #33323d;
+}
+
+.menu-sprite {
+  --button-state: 0%;
+  width: 8.125rem;
+  height: 3.25rem;
+  padding: 0;
+  border: 0;
+  background: transparent url('/button_atlas.png') var(--button-state) var(--button-row) / 300% 400% no-repeat;
+  cursor: pointer;
+}
+
+.menu-sprite:hover, .menu-sprite:focus-visible { --button-state: 50%; }
+.menu-sprite:active { --button-state: 100%; }
+#menu-play { --button-row: 0%; width: 11.25rem; height: 4.5rem; }
+#menu-options { --button-row: calc(100% / 3); }
+#menu-credits { --button-row: 100%; }
+
+#account-menu {
+  width: min(100%, 13rem);
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  margin-top: 0.25rem;
+  padding-top: 0.45rem;
+  border-top: 2px solid #634836;
+}
 
 #account-status {
-  flex-basis: 100%;
   margin: 0;
-  text-align: right;
+  text-align: center;
   overflow-wrap: anywhere;
   font: 700 0.85rem/1.4 system-ui, sans-serif;
   color: #fff3d6;
@@ -24,7 +72,7 @@
 #account-status:empty { display: none; }
 
 #account-menu button {
-  width: min(8.75rem, 42vw);
+  width: 6.875rem;
   aspect-ratio: 5 / 2;
   overflow: hidden;
   padding: 0;
@@ -131,9 +179,29 @@
 }
 
 #registration :focus-visible,
-#account-menu button:focus-visible {
-  outline: 2px solid #33323d;
+#main-menu button:focus-visible {
+  outline: 2px solid #fff3d6;
   outline-offset: 2px;
 }
 
 .registration-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
+
+.registration-switch {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  column-gap: 0.4rem;
+  margin: 0;
+  text-align: center;
+  text-shadow: 1px 1px #33323d;
+}
+
+#registration #registration-switch {
+  min-width: 0;
+  padding: 0 0.25rem;
+  border: 0;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}

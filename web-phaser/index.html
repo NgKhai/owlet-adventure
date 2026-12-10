@@ -9,11 +9,18 @@
 </head>
 <body>
   <div id="game"></div>
-  <div id="account-menu" hidden>
-    <p id="account-status" role="status"></p>
-    <button id="open-login" type="button" aria-label="Sign in"><canvas aria-hidden="true"></canvas></button>
-    <button id="open-registration" type="button" aria-label="Sign up"><canvas aria-hidden="true"></canvas></button>
-  </div>
+  <section id="main-menu" aria-labelledby="game-title" hidden>
+    <div class="menu-board">
+      <h1 id="game-title">Owlet Adventure</h1>
+      <button id="menu-play" class="menu-sprite" type="button" aria-label="Play"></button>
+      <button id="menu-options" class="menu-sprite" type="button" aria-label="Options"></button>
+      <button id="menu-credits" class="menu-sprite" type="button" aria-label="Credits"></button>
+      <div id="account-menu">
+        <p id="account-status" role="status"></p>
+        <button id="open-login" type="button" aria-label="Sign in"><canvas aria-hidden="true"></canvas></button>
+      </div>
+    </div>
+  </section>
   <dialog id="registration" aria-labelledby="registration-title">
     <form id="registration-form">
       <h2 id="registration-title" aria-label="Sign up"><canvas aria-hidden="true"></canvas></h2>
@@ -32,6 +39,10 @@
         <button id="close-registration" type="button">Close</button>
         <button type="submit">Create account</button>
       </div>
+      <p class="registration-switch">
+        <span id="registration-switch-prompt">New here?</span>
+        <button id="registration-switch" type="button">Create an account</button>
+      </p>
     </form>
   </dialog>
   <script type="module" src="/src/main.ts"></script>

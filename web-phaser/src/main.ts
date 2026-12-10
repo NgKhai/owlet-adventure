@@ -8,11 +8,12 @@ import { DialogueEffects, type DialogueEffect, Rain, ShipMotion } from './effect
 import { Player, type PlayerHooks } from './player.ts';
 import { MouseClicks, cameraOffset, canHandleClick, canHandleKey, centerOffset, containsRect, gameCoordinate, javaFillRect, spriteTopEdge, updatePlaying, type PlayingOverlay, type PlayingSteps } from './playing.ts';
 import { javaImageSample, shouldBiasImageAxis, shouldRaiseImageAxis, splitImageAxis } from './imageSampling.ts';
-import { drawRegistrationArt, setAccountMenuVisible } from './registration.ts';
+import { drawRegistrationArt, refreshAccountSession } from './registration.ts';
 
 const WIDTH = 1664;
 const HEIGHT = 896;
 const ASSET = import.meta.env.BASE_URL;
+const mainMenu = document.querySelector<HTMLElement>('#main-menu')!;
 
 type Tree = { x: number; y: number; type: number; tick: number; frame: number; image: Phaser.GameObjects.Image; edge?: Phaser.GameObjects.Image };
 
@@ -196,9 +197,14 @@ class GameScene extends Phaser.Scene {
       for (const item of [...this.menuItems, ...this.overlayItems]) if (item instanceof Phaser.GameObjects.Image && item.getData('menuFrame') !== undefined) this.setMenuButtonFrame(item, item.getData('menuFrame'));
     };
     this.scale.on('resize', resizeCamera);
+    const menuControls = new AbortController();
+    document.querySelector('#menu-play')!.addEventListener('click', () => this.startPlaying(), { signal: menuControls.signal });
+    document.querySelector('#menu-options')!.addEventListener('click', () => this.showOptions(), { signal: menuControls.signal });
+    document.querySelector('#menu-credits')!.addEventListener('click', () => this.showCredits(), { signal: menuControls.signal });
     this.events.once('shutdown', () => {
       this.scale.off('resize', resizeCamera);
-      setAccountMenuVisible(false);
+      menuControls.abort();
+      mainMenu.hidden = true;
     });
     resizeCamera(this.scale.gameSize);
     this.sound.pauseOnBlur = false;
@@ -303,38 +309,8 @@ class GameScene extends Phaser.Scene {
 
   private showMenu(): void {
     this.mode = 'menu';
-    setAccountMenuVisible(true);
-    this.addMenuBackground();
-    const panel = this.image(0, 50, 'menu_background').setScale(2);
-    panel.x = WIDTH / 2 - panel.displayWidth / 2;
-    this.menuItems.push(panel);
-    this.addUiRaster(this.menuItems, panel);
-    this.tileSamplingKey = '';
-    this.updateTileSampling();
-    const buttons = [0, 1, 3, 2];
-    buttons.forEach((row, i) => {
-      const button = this.menuButton(WIDTH / 2 - 140, (130 + i * 70) * 2, 'buttons', row * 3);
-      this.setMenuButtonFrame(button, row * 3);
-      let pressed = false;
-      button.on('pointerover', (pointer: Phaser.Input.Pointer) => { if (!pointer.isDown) this.setMenuButtonFrame(button, row * 3 + (pressed ? 2 : 1)); });
-      button.on('pointermove', (pointer: Phaser.Input.Pointer) => { if (!pointer.isDown) this.setMenuButtonFrame(button, row * 3 + (pressed ? 2 : 1)); });
-      button.on('pointerout', (pointer: Phaser.Input.Pointer) => { if (!pointer.isDown) this.setMenuButtonFrame(button, row * 3 + (pressed ? 2 : 0)); });
-      this.resetOnPointerUp(button, () => { pressed = false; this.setMenuButtonFrame(button, row * 3); });
-      button.on('pointerdown', () => { pressed = true; this.setMenuButtonFrame(button, row * 3 + 2); });
-      button.on('pointerup', () => {
-        if (pressed) {
-          if (i === 0) this.startPlaying();
-          else if (i === 1) this.showOptions();
-          else if (i === 2) this.showCredits();
-          else { this.game.destroy(true); window.close(); }
-          return;
-        }
-        if (i === 0) this.playSong(this.levelIndex % 2 === 0 ? 'levelMusic' : 'levelMusic2');
-        pressed = false;
-        this.setMenuButtonFrame(button, row * 3);
-      });
-      this.menuItems.push(button);
-    });
+    mainMenu.hidden = false;
+    refreshAccountSession();
   }
 
   private async readRasterSource(name: string): Promise<RasterSource | undefined> {
@@ -411,7 +387,7 @@ class GameScene extends Phaser.Scene {
   }
 
   private clearMenuItems(): void {
-    setAccountMenuVisible(false);
+    mainMenu.hidden = true;
     for (const item of this.menuItems) item.destroy();
     this.menuItems = [];
     this.menuBackground = undefined;
@@ -1304,12 +1280,12 @@ class GameScene extends Phaser.Scene {
     }
     const images = [...this.bigClouds, ...this.smallClouds];
     if (this.statusBar?.scene) images.push(this.statusBar);
-    for (const item of this.menuItems) if (item instanceof Phaser.GameObjects.Image && ['background_menu', 'options_background', 'menu_background'].includes(item.texture.key)) images.push(item);
+    for (const item of this.menuItems) if (item instanceof Phaser.GameObjects.Image && ['background_menu', 'options_background'].includes(item.texture.key)) images.push(item);
     for (const item of this.overlayItems) if (item instanceof Phaser.GameObjects.Image && ['pause_menu', 'death_screen', 'completed_sprite', 'game_completed'].includes(item.texture.key)) images.push(item);
     for (const image of images) {
       const texture = image.texture, source = texture.source[0], width = source.width, height = source.height;
-      const bx = shouldBiasImageAxis(image.x, offsetX, size.width, zoom, width, height) ? -1 : (image === this.statusBar || ['background_menu', 'options_background', 'menu_background', 'pause_menu', 'death_screen', 'completed_sprite', 'game_completed'].includes(image.texture.key)) && shouldRaiseImageAxis(image.x, offsetX, size.width, zoom, width, height) ? 1 : 0;
-      const by = shouldBiasImageAxis(image.y, offsetY, size.height, zoom, height, width) ? -1 : (image === this.statusBar || ['background_menu', 'options_background', 'menu_background', 'pause_menu', 'death_screen', 'completed_sprite', 'game_completed'].includes(image.texture.key)) && shouldRaiseImageAxis(image.y, offsetY, size.height, zoom, height, width) ? 1 : 0;
+      const bx = shouldBiasImageAxis(image.x, offsetX, size.width, zoom, width, height) ? -1 : (image === this.statusBar || ['background_menu', 'options_background', 'pause_menu', 'death_screen', 'completed_sprite', 'game_completed'].includes(image.texture.key)) && shouldRaiseImageAxis(image.x, offsetX, size.width, zoom, width, height) ? 1 : 0;
+      const by = shouldBiasImageAxis(image.y, offsetY, size.height, zoom, height, width) ? -1 : (image === this.statusBar || ['background_menu', 'options_background', 'pause_menu', 'death_screen', 'completed_sprite', 'game_completed'].includes(image.texture.key)) && shouldRaiseImageAxis(image.y, offsetY, size.height, zoom, height, width) ? 1 : 0;
       const cloud = image.texture.key === 'big_clouds' || image.texture.key === 'small_clouds';
       const sx = cloud && !bx ? splitImageAxis(image.x, offsetX, size.width, zoom, width, height) : undefined;
       const sy = cloud && !by ? splitImageAxis(image.y, offsetY, size.height, zoom, height, width) : undefined;
