@@ -47,6 +47,18 @@
 .menu-sprite:hover, .menu-sprite:focus-visible { --button-state: 50%; }
 .menu-sprite:active { --button-state: 100%; }
 #menu-play { --button-row: 0%; width: 11.25rem; height: 4.5rem; }
+#menu-play.continue {
+  background: none;
+  border: solid transparent;
+  border-width: 10px 12px 14px;
+  border-image: var(--registration-button-0) 10 12 14 fill stretch;
+  color: #272630;
+  font: 900 1.25rem/1 ui-monospace, monospace;
+  text-transform: uppercase;
+}
+#menu-play.continue:hover, #menu-play.continue:focus-visible { border-image-source: var(--registration-button-1); }
+#menu-play.continue:active { border-image-source: var(--registration-button-2); }
+#menu-play:disabled { opacity: 0.65; cursor: wait; }
 #menu-options { --button-row: calc(100% / 3); }
 #menu-credits { --button-row: 100%; }
 
@@ -60,7 +72,7 @@
   border-top: 2px solid #634836;
 }
 
-#account-status {
+#account-status, #progress-status {
   margin: 0;
   text-align: center;
   overflow-wrap: anywhere;
@@ -69,7 +81,7 @@
   text-shadow: -1px 1px #33323d, 1px 1px #33323d, 0 -1px #33323d;
 }
 
-#account-status:empty { display: none; }
+#account-status:empty, #progress-status:empty { display: none; }
 
 #account-menu button {
   width: 6.875rem;

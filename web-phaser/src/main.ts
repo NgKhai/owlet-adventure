@@ -8,7 +8,8 @@ import { DialogueEffects, type DialogueEffect, Rain, ShipMotion } from './effect
 import { Player, type PlayerHooks } from './player.ts';
 import { MouseClicks, cameraOffset, canHandleClick, canHandleKey, centerOffset, containsRect, gameCoordinate, javaFillRect, spriteTopEdge, updatePlaying, type PlayingOverlay, type PlayingSteps } from './playing.ts';
 import { javaImageSample, shouldBiasImageAxis, shouldRaiseImageAxis, splitImageAxis } from './imageSampling.ts';
-import { drawRegistrationArt, refreshAccountSession } from './registration.ts';
+import { campaignStartIndex, currentRunOwner, drawRegistrationArt, recordCampaignWin, refreshAccountSession } from './registration.ts';
+import { campaignLevels, type CompletedRun } from './progress.ts';
 
 const WIDTH = 1664;
 const HEIGHT = 896;
@@ -75,6 +76,7 @@ class GameScene extends Phaser.Scene {
   private trees: Tree[] = [];
   private playerSpawn?: { x: number; y: number };
   private levelIndex = 0;
+  private activeRun?: CompletedRun;
   private playerDying = false;
   private overlay: PlayingOverlay = 'none';
   private overlayItems: Phaser.GameObjects.GameObject[] = [];
@@ -107,7 +109,10 @@ class GameScene extends Phaser.Scene {
       this.objects.update(this.level.tiles, this.player.box, this.character.tileY, damage => this.character.changeHealth(-damage));
     },
     player: () => this.character.update(this.playerHooks()),
-    enemies: () => this.updateEnemies(),
+    enemies: () => {
+      if (this.activeRun) this.activeRun.durationMs += 5;
+      this.updateEnemies();
+    },
     camera: () => this.updateCamera(),
     ship: () => this.updateShip(),
   };
@@ -198,7 +203,16 @@ class GameScene extends Phaser.Scene {
     };
     this.scale.on('resize', resizeCamera);
     const menuControls = new AbortController();
-    document.querySelector('#menu-play')!.addEventListener('click', () => this.startPlaying(), { signal: menuControls.signal });
+    document.querySelector('#menu-play')!.addEventListener('click', () => {
+      const savedIndex = campaignStartIndex();
+      if (savedIndex === undefined) {
+        this.startPlaying();
+      } else {
+        this.levelIndex = savedIndex;
+        this.drawShip = savedIndex === 0;
+        this.startPlaying(true, true);
+      }
+    }, { signal: menuControls.signal });
     document.querySelector('#menu-options')!.addEventListener('click', () => this.showOptions(), { signal: menuControls.signal });
     document.querySelector('#menu-credits')!.addEventListener('click', () => this.showCredits(), { signal: menuControls.signal });
     this.events.once('shutdown', () => {
@@ -592,6 +606,11 @@ class GameScene extends Phaser.Scene {
   private startPlaying(playMusic = true, changeSpawn = false): void {
     this.clearMenuItems();
     this.mode = 'playing';
+    const accountId = currentRunOwner();
+    const runId = accountId ? crypto.randomUUID?.() : undefined;
+    this.activeRun = accountId && runId
+      ? { accountId, runId, levelId: campaignLevels[this.levelIndex], levelVersion: 1, durationMs: 0 }
+      : undefined;
     this.tileSamplingKey = '';
     this.waterEdgeKey = '';
     this.waterTopEdgeKey = '';
@@ -751,6 +770,9 @@ class GameScene extends Phaser.Scene {
     let anyActive = false;
     for (const { enemy } of this.enemies) if (enemy.active) { enemy.update(this.level.tiles, this.player.box, hooks); anyActive = true; }
     if (!anyActive) {
+      const finishedRun = this.activeRun;
+      this.activeRun = undefined;
+      if (finishedRun) recordCampaignWin(finishedRun);
       this.song?.stop(); this.playEffect('lvlcompleted');
       if (this.levelIndex === 4) {
         this.clearPlaying(); this.levelIndex = 0; this.startPlaying(false); this.showOverlay('gameCompleted');

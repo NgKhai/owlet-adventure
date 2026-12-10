@@ -1,8 +1,10 @@
-import { getCurrentAccount, signIn, type PlayerSession } from './session.ts';
+import { signIn, type PlayerSession } from './session.ts';
+import { CampaignQueue, ProgressRequestError, campaignLevels, loadProgress, saveCompletedRun, type CampaignProgress, type CompletedRun } from './progress.ts';
 
 const mainMenu = document.querySelector<HTMLElement>('#main-menu')!;
 const playButton = document.querySelector<HTMLButtonElement>('#menu-play')!;
 const accountStatus = document.querySelector<HTMLParagraphElement>('#account-status')!;
+const progressStatus = document.querySelector<HTMLParagraphElement>('#progress-status')!;
 const loginButton = document.querySelector<HTMLButtonElement>('#open-login')!;
 const dialog = document.querySelector<HTMLDialogElement>('#registration')!;
 const form = document.querySelector<HTMLFormElement>('#registration-form')!;
@@ -20,6 +22,9 @@ let mode: 'register' | 'login' = 'login';
 let pending: AbortController | undefined;
 let session: PlayerSession | undefined;
 let expiry: ReturnType<typeof setTimeout> | undefined;
+let campaign: CampaignProgress | undefined;
+let syncingSession: PlayerSession | undefined;
+const queuedRuns = new CampaignQueue(() => localStorage);
 
 const BUTTON_WIDTH = 140;
 const BUTTON_HEIGHT = 56;
@@ -78,7 +83,9 @@ export function drawRegistrationArt(atlas: CanvasImageSource, completed: CanvasI
     image.drawImage(atlas, frameX + 70, 12, 1, 26, frameX + 18, 12, 102, 26);
     plateImage.clearRect(0, 0, BUTTON_WIDTH, BUTTON_HEIGHT);
     plateImage.drawImage(canvas, frameX, 0, BUTTON_WIDTH, BUTTON_HEIGHT, 0, 0, BUTTON_WIDTH, BUTTON_HEIGHT);
-    dialog.style.setProperty(`--registration-button-${state}`, `url(${plate.toDataURL()})`);
+    const art = `url(${plate.toDataURL()})`;
+    dialog.style.setProperty(`--registration-button-${state}`, art);
+    mainMenu.style.setProperty(`--registration-button-${state}`, art);
     SIGN_UP_GLYPHS.forEach(({ x, y, width, height }, index) => {
       const left = [17, 34, 68, 91, 108][index];
       image.drawImage(atlas, frameX + x, y + shift, width, height, frameX + left, 14 + shift, 15, 17);
@@ -109,6 +116,9 @@ export function drawRegistrationArt(atlas: CanvasImageSource, completed: CanvasI
 
 function expireSession(): void {
   session = undefined;
+  campaign = undefined;
+  updatePlayButton();
+  progressStatus.textContent = '';
   clearTimeout(expiry);
   expiry = undefined;
   loginButton.hidden = false;
@@ -122,10 +132,68 @@ export function refreshAccountSession(): void {
     expireSession();
     return;
   }
-  void getCurrentAccount(current.token).then(account => {
-    if (session === current && !account) expireSession();
-  }).catch(() => {}); // A temporary network failure does not invalidate the session.
+  if (syncingSession !== current) void synchronizeCampaign(current);
 }
+
+export function campaignStartIndex(): number | undefined {
+  if (!session) return undefined;
+  return Math.max(0, campaignLevels.indexOf(campaign?.nextLevelId ?? ''));
+}
+
+export function currentRunOwner(): string | undefined {
+  return session && session.expiresAt > Date.now() ? session.account.id : undefined;
+}
+
+export function recordCampaignWin(run: CompletedRun): void {
+  queuedRuns.add(run);
+  if (currentRunOwner() === run.accountId) refreshAccountSession();
+}
+
+function updatePlayButton(): void {
+  const continuing = !!campaign?.clearedLevelIds.length && (campaignStartIndex() ?? 0) > 0;
+  playButton.classList.toggle('continue', continuing);
+  playButton.textContent = continuing ? 'Continue' : '';
+  playButton.setAttribute('aria-label', continuing ? 'Continue' : 'Play');
+  playButton.disabled = !!session && syncingSession === session &&
+    (!campaign || !!queuedRuns.next(session.account.id));
+}
+
+async function synchronizeCampaign(current: PlayerSession): Promise<void> {
+  const restorePlayFocus = document.activeElement === playButton;
+  syncingSession = current;
+  updatePlayButton();
+  progressStatus.textContent = queuedRuns.next(current.account.id) ? 'Syncing progress…' : 'Loading progress…';
+  try {
+    if (!campaign || !queuedRuns.next(current.account.id)) {
+      const loaded = await loadProgress(current.token);
+      if (session !== current) return;
+      campaign = loaded;
+      updatePlayButton();
+    }
+    let run: CompletedRun | undefined;
+    while (session === current && (run = queuedRuns.next(current.account.id))) {
+      const saved = await saveCompletedRun(current.token, run);
+      queuedRuns.remove(run);
+      if (session === current) {
+        campaign = saved;
+        updatePlayButton();
+      }
+    }
+    if (session === current) progressStatus.textContent = '';
+  } catch (error) {
+    if (session !== current) return;
+    if (error instanceof ProgressRequestError && error.status === 401) expireSession();
+    else progressStatus.textContent = queuedRuns.next(current.account.id)
+      ? 'Progress sync pending.'
+      : 'Could not load online progress.';
+  } finally {
+    if (syncingSession === current) syncingSession = undefined;
+    updatePlayButton();
+    if (restorePlayFocus && !mainMenu.hidden && document.activeElement === document.body) playButton.focus();
+  }
+}
+
+window.addEventListener('online', refreshAccountSession);
 
 function showAccountForm(nextMode: 'register' | 'login'): void {
   pending?.abort();
@@ -192,11 +260,13 @@ form.addEventListener('submit', async event => {
       }
       clearTimeout(expiry);
       session = next;
+      campaign = undefined;
       expiry = setTimeout(expireSession, Math.max(0, next.expiresAt - Date.now()));
       accountStatus.textContent = `Signed in as ${next.account.username}`;
       loginButton.hidden = true;
       dialog.close();
       playButton.focus();
+      refreshAccountSession();
       return;
     }
 

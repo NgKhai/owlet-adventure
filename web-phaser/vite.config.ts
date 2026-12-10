@@ -6,6 +6,7 @@ export default defineConfig({
     proxy: {
       '/v1/accounts': 'http://127.0.0.1:8081',
       '/v1/sessions': 'http://127.0.0.1:8081',
+      '/v1/me': 'http://127.0.0.1:8081',
     },
   },
 });
