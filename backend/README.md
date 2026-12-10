@@ -66,4 +66,21 @@ Gửi cùng Bearer token tới `GET /v1/me/progress`. Tài khoản mới nhận 
 
 Danh sách màn theo thứ tự danh mục. Các màn đã thắng và màn chưa thắng đầu tiên được mở. Khi đã thắng đủ các màn, `nextLevelId` là `null` và `campaignCompleted` là `true`. Flyway V4 tạo bảng `level_clear` để lưu lần hoàn thành đầu tiên theo tài khoản và mã màn, kèm phiên bản đã chơi.
 
+## Ghi lượt qua màn
+
+Gửi `PUT /v1/me/runs/{runId}` cùng Bearer token. Client tạo một UUID cho mỗi lượt và dùng lại UUID đó khi gửi lại kết quả. Ví dụ nội dung yêu cầu khi qua màn đầu.
+
+```json
+{"levelId":"level-01","levelVersion":1,"durationMs":12400}
+```
+
+| HTTP | Kết quả |
+|---|---|
+| `200` | Trả tiến độ hiện tại, cùng định dạng với `GET /v1/me/progress`. Gửi lại cùng UUID và nội dung chỉ lưu một lượt cho tài khoản. |
+| `400` | UUID hoặc dữ liệu sai định dạng, hoặc mã màn và phiên bản không có trong danh mục. |
+| `401` | Phiên đăng nhập thiếu, không hợp lệ hoặc hết hạn. |
+| `409` | Màn còn khóa, hoặc UUID đã được dùng với kết quả khác trong cùng tài khoản. |
+
+Flyway V5 tạo bảng `solo_run`. Backend lưu lượt và đánh dấu qua màn trong cùng giao dịch PostgreSQL. Chơi lại với UUID mới lưu thêm lượt và giữ thời điểm thắng đầu tiên.
+
 `docker compose down` dừng và gỡ container, giữ dữ liệu trong volume `owlet-backend_postgres-data`. Tùy chọn `-v` xóa volume và dữ liệu.

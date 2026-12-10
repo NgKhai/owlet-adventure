@@ -126,8 +126,20 @@ jobs:
           test "$(progress -H "Authorization: Bearer $token")" = 200
           empty_progress
 
-          docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owlet_progress -d owlet_progress \
-            -c "INSERT INTO level_clear (account_id, level_id, level_version) VALUES ('$account_id', 'level-01', 1);"
+          run_id=16add352-b98b-495e-99e6-331699acb499
+          save_run() {
+            curl --silent --show-error --output run.json --write-out '%{http_code}' \
+              -X PUT -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+              --data "$1" "http://127.0.0.1:8081/v1/me/runs/$run_id"
+          }
+          run='{"levelId":"level-01","levelVersion":1,"durationMs":12400}'
+          test "$(save_run '{"levelId":"level-02","levelVersion":1,"durationMs":12400}')" = 409
+          test "$(save_run "$run")" = 200
+          test "$(save_run "$run")" = 200
+          test "$(save_run '{"levelId":"level-01","levelVersion":1,"durationMs":12401}')" = 409
+          run_count=$(docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owlet_progress -d owlet_progress \
+            -At -c "SELECT count(*) FROM solo_run WHERE account_id = '$account_id' AND run_id = '$run_id';")
+          test "$run_count" = 1
           test "$(progress -H "Authorization: Bearer $token")" = 200
           jq -e '. == {clearedLevelIds: ["level-01"], unlockedLevelIds: ["level-01", "level-02"], nextLevelId: "level-02", campaignCompleted: false}' progress.json
 
@@ -147,7 +159,9 @@ jobs:
           test "$(current_session -H "Authorization: Bearer $token")" = 401
           echo "Current session and expired-token checks passed"
           test "$(progress -H "Authorization: Bearer $token")" = 401
+          test "$(save_run "$run")" = 401
           echo "Progress defaults, unlocking, account isolation, campaign completion and authorization passed"
+          echo "Solo run retry, conflict and row count checks passed"
       - name: Package release files
         run: |
           mkdir -p release

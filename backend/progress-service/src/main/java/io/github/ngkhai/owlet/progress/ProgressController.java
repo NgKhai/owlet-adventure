@@ -1,61 +1,61 @@
 package io.github.ngkhai.owlet.progress;
 
-import java.util.List;
 import java.util.UUID;
 
+import io.github.ngkhai.owlet.progress.ProgressService.PlayerProgress;
+import io.github.ngkhai.owlet.progress.ProgressService.RunResult;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 
 @RestController
 class ProgressController {
 
-    private final JdbcClient jdbc;
+    private final ProgressService progress;
     private final SessionAuthentication authentication;
 
-    ProgressController(JdbcClient jdbc, SessionAuthentication authentication) {
-        this.jdbc = jdbc;
+    ProgressController(ProgressService progress, SessionAuthentication authentication) {
+        this.progress = progress;
         this.authentication = authentication;
     }
 
     @GetMapping("/v1/me/progress")
     ResponseEntity<PlayerProgress> currentProgress(@RequestHeader HttpHeaders headers) {
         return authentication.findAccount(headers)
-                .map(account -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(progressFor(account.id())))
+                .map(account -> progressResponse(progress.progressFor(account.id())))
                 .orElseGet(SessionAuthentication::unauthorized);
     }
 
-    private PlayerProgress progressFor(UUID accountId) {
-        List<LevelProgress> levels = jdbc.sql("""
-                SELECT catalog.level_id, level_clear.level_id IS NOT NULL AS cleared
-                FROM (
-                    SELECT DISTINCT ON (level_id) level_id, sort_order
-                    FROM level
-                    ORDER BY level_id, version DESC
-                ) catalog
-                LEFT JOIN level_clear ON level_clear.level_id = catalog.level_id
-                    AND level_clear.account_id = :accountId
-                ORDER BY catalog.sort_order, catalog.level_id
-                """)
-                .param("accountId", accountId)
-                .query((row, rowNumber) -> new LevelProgress(row.getString("level_id"), row.getBoolean("cleared")))
-                .list();
-
-        List<String> cleared = levels.stream().filter(LevelProgress::cleared).map(LevelProgress::id).toList();
-        String next = levels.stream().filter(level -> !level.cleared()).map(LevelProgress::id).findFirst().orElse(null);
-        List<String> unlocked = levels.stream()
-                .filter(level -> level.cleared() || level.id().equals(next))
-                .map(LevelProgress::id)
-                .toList();
-
-        return new PlayerProgress(cleared, unlocked, next, !levels.isEmpty() && next == null);
+    @PutMapping("/v1/me/runs/{runId}")
+    ResponseEntity<PlayerProgress> saveRun(@RequestHeader HttpHeaders headers, @PathVariable UUID runId,
+                                           @RequestBody JsonNode body) {
+        return authentication.findAccount(headers)
+                .map(account -> progressResponse(progress.saveRun(account.id(), runId, parseRun(body))))
+                .orElseGet(SessionAuthentication::unauthorized);
     }
 
-    private record LevelProgress(String id, boolean cleared) {}
-    record PlayerProgress(List<String> clearedLevelIds, List<String> unlockedLevelIds, String nextLevelId,
-                          boolean campaignCompleted) {}
+    private static RunResult parseRun(JsonNode body) {
+        JsonNode levelId = body.path("levelId");
+        JsonNode version = body.path("levelVersion");
+        JsonNode duration = body.path("durationMs");
+        if (!levelId.isString() || levelId.stringValue().isBlank()
+                || !version.isIntegralNumber() || !version.canConvertToInt() || version.intValue() <= 0
+                || !duration.isIntegralNumber() || !duration.canConvertToLong() || duration.longValue() < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid run data");
+        }
+        return new RunResult(levelId.stringValue(), version.intValue(), duration.longValue());
+    }
+
+    private static ResponseEntity<PlayerProgress> progressResponse(PlayerProgress result) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
+    }
 }
