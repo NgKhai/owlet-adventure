@@ -77,6 +77,27 @@ class ProgressService {
                 .param("levelId", run.levelId())
                 .param("version", run.levelVersion())
                 .update();
+        jdbc.sql("""
+                INSERT INTO outbox (event_id, account_id, run_id, event_type, payload, created_at)
+                SELECT :eventId, account_id, run_id, 'LevelCompleted',
+                    jsonb_build_object(
+                        'eventId', CAST(:eventId AS uuid),
+                        'schemaVersion', 1,
+                        'accountId', account_id,
+                        'runId', run_id,
+                        'levelId', level_id,
+                        'levelVersion', level_version,
+                        'durationMs', duration_ms,
+                        'occurredAt', received_at
+                    ),
+                    received_at
+                FROM solo_run
+                WHERE account_id = :accountId AND run_id = :runId
+                """)
+                .param("eventId", UUID.randomUUID())
+                .param("accountId", accountId)
+                .param("runId", runId)
+                .update();
 
         return progressFor(accountId);
     }

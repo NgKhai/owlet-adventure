@@ -140,6 +140,14 @@ jobs:
           run_count=$(docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owlet_progress -d owlet_progress \
             -At -c "SELECT count(*) FROM solo_run WHERE account_id = '$account_id' AND run_id = '$run_id';")
           test "$run_count" = 1
+          event_count=$(docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owlet_progress \
+            -d owlet_progress -At -c "SELECT count(*) FROM outbox WHERE account_id = '$account_id' AND run_id = '$run_id';")
+          test "$event_count" = 1
+          event=$(docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owlet_progress \
+            -d owlet_progress -At -c "SELECT payload FROM outbox WHERE account_id = '$account_id' AND run_id = '$run_id' AND event_type = 'LevelCompleted' AND published_at IS NULL AND payload->>'eventId' = event_id::text;")
+          jq -e --arg a "$account_id" --arg r "$run_id" \
+            '.accountId == $a and .runId == $r and .schemaVersion == 1 and .levelId == "level-01" and .levelVersion == 1 and .durationMs == 12400 and (.occurredAt | type == "string")' <<< "$event"
+          echo "One pending LevelCompleted event after retry"
           test "$(progress -H "Authorization: Bearer $token")" = 200
           jq -e '. == {clearedLevelIds: ["level-01"], unlockedLevelIds: ["level-01", "level-02"], nextLevelId: "level-02", campaignCompleted: false}' progress.json
 

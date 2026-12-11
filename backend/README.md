@@ -85,4 +85,6 @@ Gửi `PUT /v1/me/runs/{runId}` cùng Bearer token. Client tạo một UUID cho 
 
 Flyway V5 tạo bảng `solo_run`. Backend lưu lượt và đánh dấu qua màn trong cùng giao dịch PostgreSQL. Chơi lại với UUID mới lưu thêm lượt và giữ thời điểm thắng đầu tiên.
 
+Flyway V6 tạo bảng `outbox`. Mỗi lượt mới ghi một sự kiện `LevelCompleted` cùng giao dịch với lượt chơi và tiến độ. Sự kiện chờ phát có `published_at` là `NULL`. Gửi lại cùng UUID và nội dung giữ nguyên sự kiện đã có.
+
 `docker compose down` dừng và gỡ container, giữ dữ liệu trong volume `owlet-backend_postgres-data`. Tùy chọn `-v` xóa volume và dữ liệu.
