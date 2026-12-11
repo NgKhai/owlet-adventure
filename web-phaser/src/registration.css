@@ -104,6 +104,18 @@
 #account-menu button:focus-visible canvas { transform: translateX(calc(-100% / 3)); }
 #account-menu button:active canvas { transform: translateX(calc(-200% / 3)); }
 
+#account-menu #sign-out {
+  border: solid transparent;
+  border-width: 7px 10px 11px;
+  border-image: var(--registration-button-0) 10 12 14 fill stretch;
+  color: #272630;
+  font: 900 0.85rem/1 ui-monospace, monospace;
+  text-transform: uppercase;
+}
+
+#account-menu #sign-out:hover, #account-menu #sign-out:focus-visible { border-image-source: var(--registration-button-1); }
+#account-menu #sign-out:active { border-image-source: var(--registration-button-2); }
+
 #registration {
   color: #fff3d6;
   font: 1rem/1.4 system-ui, sans-serif;

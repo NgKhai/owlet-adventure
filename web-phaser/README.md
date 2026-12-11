@@ -16,6 +16,8 @@ Chọn **SIGN IN** để đăng nhập với tài khoản đã tạo. Web xác m
 
 Khi chơi bằng tài khoản, game gửi kết quả lúc qua màn. Sau khi tải lại trang và đăng nhập, **Continue** mở màn chưa thắng đầu tiên theo tiến độ máy chủ. Các kết quả đang chờ được giữ trong bộ nhớ trình duyệt theo từng tài khoản để gửi lại khi mở menu, đăng nhập hoặc kết nối trở lại. Reverse proxy cần chuyển tiếp thêm `/v1/me/progress` và `/v1/me/runs/*` qua HTTPS.
 
+Chọn **Sign Out** để trở về chế độ khách. Phaser giữ các lượt đang chờ cho đúng tài khoản và yêu cầu backend thu hồi phiên hiện tại. Nếu mất kết nối, Phaser vẫn đăng xuất trên tab và báo rằng chưa xác nhận thu hồi phiên máy chủ.
+
 Khung và nút đăng ký dùng sprite menu của game. Hai sprite viền ô nhập đến từ bộ [Pixemith Free Pixel UI Pack](https://arslaneren-dev.itch.io/free-pixel-ui-pack) của ArslanEren-Dev. Giấy phép CC0 gốc nằm trong `assets/registration-ui/`.
 
 Điều khiển: **A/D** để di chuyển, **Space** để nhảy, chuột trái để đánh, chuột phải để dùng đòn mạnh và **Esc** để tạm dừng.

@@ -8,7 +8,7 @@ import { DialogueEffects, type DialogueEffect, Rain, ShipMotion } from './effect
 import { Player, type PlayerHooks } from './player.ts';
 import { MouseClicks, cameraOffset, canHandleClick, canHandleKey, centerOffset, containsRect, gameCoordinate, javaFillRect, spriteTopEdge, updatePlaying, type PlayingOverlay, type PlayingSteps } from './playing.ts';
 import { javaImageSample, shouldBiasImageAxis, shouldRaiseImageAxis, splitImageAxis } from './imageSampling.ts';
-import { campaignStartIndex, currentRunOwner, drawRegistrationArt, recordCampaignWin, refreshAccountSession } from './registration.ts';
+import { currentRunOwner, drawRegistrationArt, recordCampaignWin, refreshAccountSession, takeMenuStartIndex } from './registration.ts';
 import { campaignLevels, type CompletedRun } from './progress.ts';
 
 const WIDTH = 1664;
@@ -204,7 +204,7 @@ class GameScene extends Phaser.Scene {
     this.scale.on('resize', resizeCamera);
     const menuControls = new AbortController();
     document.querySelector('#menu-play')!.addEventListener('click', () => {
-      const savedIndex = campaignStartIndex();
+      const savedIndex = takeMenuStartIndex();
       if (savedIndex === undefined) {
         this.startPlaying();
       } else {

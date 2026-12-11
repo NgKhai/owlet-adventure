@@ -1,4 +1,4 @@
-import { signIn, type PlayerSession } from './session.ts';
+import { revokeSession, signIn, type PlayerSession } from './session.ts';
 import { CampaignQueue, ProgressRequestError, campaignLevels, loadProgress, saveCompletedRun, type CampaignProgress, type CompletedRun } from './progress.ts';
 
 const mainMenu = document.querySelector<HTMLElement>('#main-menu')!;
@@ -6,6 +6,7 @@ const playButton = document.querySelector<HTMLButtonElement>('#menu-play')!;
 const accountStatus = document.querySelector<HTMLParagraphElement>('#account-status')!;
 const progressStatus = document.querySelector<HTMLParagraphElement>('#progress-status')!;
 const loginButton = document.querySelector<HTMLButtonElement>('#open-login')!;
+const signOutButton = document.querySelector<HTMLButtonElement>('#sign-out')!;
 const dialog = document.querySelector<HTMLDialogElement>('#registration')!;
 const form = document.querySelector<HTMLFormElement>('#registration-form')!;
 const username = document.querySelector<HTMLInputElement>('#registration-username')!;
@@ -24,6 +25,7 @@ let session: PlayerSession | undefined;
 let expiry: ReturnType<typeof setTimeout> | undefined;
 let campaign: CampaignProgress | undefined;
 let syncingSession: PlayerSession | undefined;
+let restartAsGuest = false;
 const queuedRuns = new CampaignQueue(() => localStorage);
 
 const BUTTON_WIDTH = 140;
@@ -114,30 +116,53 @@ export function drawRegistrationArt(atlas: CanvasImageSource, completed: CanvasI
   title.height = BUTTON_HEIGHT;
 }
 
-function expireSession(): void {
+function endSession(message = 'Session expired. Playing as guest.'): void {
   session = undefined;
   campaign = undefined;
+  restartAsGuest = true;
   updatePlayButton();
   progressStatus.textContent = '';
   clearTimeout(expiry);
   expiry = undefined;
   loginButton.hidden = false;
-  accountStatus.textContent = 'Session expired. Playing as guest.';
+  signOutButton.hidden = true;
+  accountStatus.textContent = message;
 }
+
+signOutButton.addEventListener('click', async () => {
+  const current = session;
+  if (!current) return;
+  const localNotice = 'Signed out. Playing as guest.';
+  endSession(localNotice);
+  loginButton.focus();
+  try {
+    await revokeSession(current.token);
+  } catch {
+    if (!session && accountStatus.textContent === localNotice) {
+      accountStatus.textContent = 'Signed out here. Could not end the server session.';
+    }
+  }
+});
 
 export function refreshAccountSession(): void {
   if (!session) return;
   const current = session;
   if (current.expiresAt <= Date.now()) {
-    expireSession();
+    endSession();
     return;
   }
   if (syncingSession !== current) void synchronizeCampaign(current);
 }
 
-export function campaignStartIndex(): number | undefined {
+function campaignStartIndex(): number | undefined {
   if (!session) return undefined;
   return Math.max(0, campaignLevels.indexOf(campaign?.nextLevelId ?? ''));
+}
+
+export function takeMenuStartIndex(): number | undefined {
+  const index = campaignStartIndex() ?? (restartAsGuest ? 0 : undefined);
+  restartAsGuest = false;
+  return index;
 }
 
 export function currentRunOwner(): string | undefined {
@@ -182,7 +207,7 @@ async function synchronizeCampaign(current: PlayerSession): Promise<void> {
     if (session === current) progressStatus.textContent = '';
   } catch (error) {
     if (session !== current) return;
-    if (error instanceof ProgressRequestError && error.status === 401) expireSession();
+    if (error instanceof ProgressRequestError && error.status === 401) endSession();
     else progressStatus.textContent = queuedRuns.next(current.account.id)
       ? 'Progress sync pending.'
       : 'Could not load online progress.';
@@ -261,9 +286,10 @@ form.addEventListener('submit', async event => {
       clearTimeout(expiry);
       session = next;
       campaign = undefined;
-      expiry = setTimeout(expireSession, Math.max(0, next.expiresAt - Date.now()));
+      expiry = setTimeout(endSession, Math.max(0, next.expiresAt - Date.now()));
       accountStatus.textContent = `Signed in as ${next.account.username}`;
       loginButton.hidden = true;
+      signOutButton.hidden = false;
       dialog.close();
       playButton.focus();
       refreshAccountSession();

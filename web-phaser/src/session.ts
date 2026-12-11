@@ -1,6 +1,15 @@
 export type CurrentAccount = { id: string; username: string };
 export type PlayerSession = { token: string; expiresAt: number; account: CurrentAccount };
 
+export async function revokeSession(token: string): Promise<void> {
+  const response = await fetch('/v1/sessions/current', {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (response.status !== 204 && response.status !== 401) throw new Error('Could not revoke session');
+}
+
 export async function getCurrentAccount(token: string, signal = AbortSignal.timeout(10000)): Promise<CurrentAccount | null> {
   const response = await fetch('/v1/sessions/current', {
     headers: { Authorization: `Bearer ${token}` },

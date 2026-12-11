@@ -1,10 +1,29 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { getCurrentAccount, signIn } from '../src/session.ts';
+import { getCurrentAccount, revokeSession, signIn } from '../src/session.ts';
 
 const token = 'A'.repeat(43);
 const account = { id: 'test-account-id', username: 'owlet_player' };
+
+test('sign-out deletes only the bearer session and accepts an already invalid token', async t => {
+  let status = 204;
+  const request = t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+    assert.equal(url, '/v1/sessions/current');
+    assert.equal(options.method, 'DELETE');
+    assert.equal(new Headers(options.headers).get('Authorization'), `Bearer ${token}`);
+    return new Response(null, { status });
+  });
+  await revokeSession(token);
+  status = 401;
+  await revokeSession(token);
+  assert.equal(request.mock.callCount(), 2);
+});
+
+test('sign-out reports a failure to reach the revocation endpoint', async t => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
+  await assert.rejects(revokeSession(token));
+});
 
 test('sign-in checks the issued token and returns the server identity', async t => {
   const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
