@@ -51,6 +51,8 @@ Gửi JSON gồm `username` và `password` tới `POST /v1/sessions`. Thông tin
 
 Gửi `Authorization: Bearer <token>` tới `GET /v1/sessions/current`. Phiên còn hiệu lực trả HTTP `200` cùng `id` và `username` của tài khoản. Thiếu token, token không hợp lệ hoặc hết hạn đều trả `401`.
 
+Gửi `DELETE /v1/sessions/current` cùng Bearer token để đăng xuất. Thu hồi thành công trả `204`. Token thiếu, hết hạn hoặc đã thu hồi trả `401`. Các phiên khác của cùng tài khoản vẫn dùng được.
+
 ## Đọc tiến độ
 
 Gửi cùng Bearer token tới `GET /v1/me/progress`. Tài khoản mới nhận HTTP `200` với dữ liệu sau.

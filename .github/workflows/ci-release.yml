@@ -162,6 +162,21 @@ jobs:
           test "$(save_run "$run")" = 401
           echo "Progress defaults, unlocking, account isolation, campaign completion and authorization passed"
           echo "Solo run retry, conflict and row count checks passed"
+          credentials='{"username":"ci_player","password":"ci-only-password"}'
+          test "$(login "$credentials")" = 201
+          retained_token=$(jq -er '.token' login.json)
+          test "$(login "$credentials")" = 201
+          revoked_token=$(jq -er '.token' login.json)
+          revoke_session() {
+            curl --silent --show-error --output /dev/null --write-out '%{http_code}' -X DELETE \
+              "$@" http://127.0.0.1:8081/v1/sessions/current
+          }
+          test "$(revoke_session)" = 401
+          test "$(revoke_session -H "Authorization: Bearer $revoked_token")" = 204
+          test "$(revoke_session -H "Authorization: Bearer $revoked_token")" = 401
+          test "$(progress -H "Authorization: Bearer $revoked_token")" = 401
+          test "$(progress -H "Authorization: Bearer $retained_token")" = 200
+          echo "Sign-out revokes only the current session"
       - name: Package release files
         run: |
           mkdir -p release

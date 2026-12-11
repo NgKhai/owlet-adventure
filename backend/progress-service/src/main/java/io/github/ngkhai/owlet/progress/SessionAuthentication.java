@@ -26,12 +26,8 @@ class SessionAuthentication {
     }
 
     Optional<CurrentAccount> findAccount(HttpHeaders headers) {
-        var authorization = headers.get(HttpHeaders.AUTHORIZATION);
-        if (authorization == null || authorization.size() != 1) {
-            return Optional.empty();
-        }
-        var bearer = BEARER_TOKEN.matcher(authorization.getFirst());
-        if (!bearer.matches()) {
+        var tokenHash = bearerHash(headers);
+        if (tokenHash.isEmpty()) {
             return Optional.empty();
         }
 
@@ -41,9 +37,27 @@ class SessionAuthentication {
                 JOIN account ON account.id = session.account_id
                 WHERE session.token_hash = :tokenHash AND session.expires_at > CURRENT_TIMESTAMP
                 """)
-                .param("tokenHash", hashToken(bearer.group(1)))
+                .param("tokenHash", tokenHash.get())
                 .query((row, rowNumber) -> new CurrentAccount(row.getObject("id", UUID.class), row.getString("username")))
                 .optional();
+    }
+
+    boolean revoke(HttpHeaders headers) {
+        var tokenHash = bearerHash(headers);
+        return tokenHash.isPresent() && jdbc.sql("""
+                DELETE FROM session WHERE token_hash = :tokenHash AND expires_at > CURRENT_TIMESTAMP
+                """)
+                .param("tokenHash", tokenHash.get())
+                .update() == 1;
+    }
+
+    private static Optional<byte[]> bearerHash(HttpHeaders headers) {
+        var authorization = headers.get(HttpHeaders.AUTHORIZATION);
+        if (authorization == null || authorization.size() != 1) {
+            return Optional.empty();
+        }
+        var bearer = BEARER_TOKEN.matcher(authorization.getFirst());
+        return bearer.matches() ? Optional.of(hashToken(bearer.group(1))) : Optional.empty();
     }
 
     static <T> ResponseEntity<T> unauthorized() {

@@ -11,6 +11,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -73,6 +74,13 @@ class SessionController {
         return authentication.findAccount(headers)
                 .map(account -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(account))
                 .orElseGet(SessionAuthentication::unauthorized);
+    }
+
+    @DeleteMapping("/v1/sessions/current")
+    ResponseEntity<Void> signOut(@RequestHeader HttpHeaders headers) {
+        return authentication.revoke(headers)
+                ? ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build()
+                : SessionAuthentication.unauthorized();
     }
 
     private static ResponseStatusException invalidCredentials() {
