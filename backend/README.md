@@ -45,6 +45,28 @@ Sau khi `progress-service` khởi động, gọi `GET http://localhost:8081/v1/l
 
 `progress-service` dùng cùng biến mật khẩu `OWLET_POSTGRES_PASSWORD` với Compose. Với PostgreSQL trên máy khác, có thể cấu hình JDBC URL bằng `OWLET_PROGRESS_DB_URL` và tên người dùng bằng `OWLET_PROGRESS_DB_USER`.
 
+## Kafka local
+
+Profile `kafka` chạy một broker Apache Kafka ở chế độ KRaft. Client trên máy dùng `127.0.0.1:9092`. Container cùng mạng Compose dùng `kafka:19092`. Topic và message được giữ trong volume `kafka-data`. [Ví dụ Compose của Apache Kafka](https://github.com/apache/kafka/blob/4.1.2/docker/examples/docker-compose-files/single-node/plaintext/docker-compose.yml)
+
+Từ thư mục `backend/`, chạy broker và tạo topic.
+
+```powershell
+docker compose --profile kafka up -d --wait kafka
+docker compose --profile kafka exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic owlet.gameplay.v1 --partitions 1 --replication-factor 1
+```
+
+Gửi và đọc đúng một message thử bằng offset mới nhất của partition 0.
+
+```powershell
+$latest = docker compose --profile kafka exec -T kafka /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server kafka:19092 --topic owlet.gameplay.v1 --time -1
+$offset = ($latest.Trim() -split ':')[-1]
+'{"type":"SmokeTest","message":"owlet-kafka-local"}' | docker compose --profile kafka exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka:19092 --topic owlet.gameplay.v1
+docker compose --profile kafka exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:19092 --topic owlet.gameplay.v1 --partition 0 --offset $offset --max-messages 1 --timeout-ms 15000
+```
+
+Dừng riêng broker bằng `docker compose --profile kafka stop kafka`.
+
 ## Đăng nhập
 
 Gửi JSON gồm `username` và `password` tới `POST /v1/sessions`. Thông tin đúng trả HTTP `201` cùng `token` và `expiresAt` (UTC, sau một giờ). Sai thông tin trả `401`. Phản hồi chứa token có `Cache-Control: no-store`, còn PostgreSQL lưu bản băm SHA-256 của token.
