@@ -86,6 +86,31 @@ docker compose exec -T postgres psql -U owlet_progress -d owlet_progress -c "SEL
 
 Publisher mặc định tắt. Khi gửi thất bại, nó giữ sự kiện và thử lại sau 5 giây. Nếu tiến trình dừng sau khi Kafka nhận nhưng trước khi PostgreSQL ghi nhận, cùng `eventId` có thể được phát lại.
 
+### Consumer thống kê lượt thắng
+
+`leaderboard-service` dùng database `owlet_leaderboard` riêng trên PostgreSQL local. Tạo role và database một lần từ thư mục `backend/`:
+
+```powershell
+docker compose up -d --wait postgres
+@'
+CREATE ROLE owlet_leaderboard LOGIN PASSWORD 'owlet_local';
+CREATE DATABASE owlet_leaderboard OWNER owlet_leaderboard;
+'@ | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owlet_progress -d postgres
+```
+
+Flyway tạo `processed_event` và `level_stats` khi service khởi động. Cấu hình kết nối qua `OWLET_LEADERBOARD_DB_URL`, `OWLET_LEADERBOARD_DB_USER` và `OWLET_LEADERBOARD_DB_PASSWORD`. Khi topic đã sẵn sàng, bật consumer:
+
+```powershell
+$env:OWLET_LEADERBOARD_CONSUMER_ENABLED = 'true'
+java -jar leaderboard-service/target/leaderboard-service-0.1.0-SNAPSHOT.jar
+```
+
+Consumer group `level-stats-v1` đọc `owlet.gameplay.v1`. Một câu SQL ghi dấu `eventId` và tăng số lượt thắng theo `(level_id, level_version)`. Offset được commit sau khi SQL thành công. Consumer thử lại khi ghi database thất bại. [Chế độ commit offset của Spring Kafka](https://docs.spring.io/spring-kafka/reference/4.0/kafka/receiving-messages/message-listener-container.html)
+
+```powershell
+docker compose exec -T postgres psql -U owlet_leaderboard -d owlet_leaderboard -c "SELECT level_id, level_version, completed_runs FROM level_stats ORDER BY level_id, level_version;"
+```
+
 ## Đăng nhập
 
 Gửi JSON gồm `username` và `password` tới `POST /v1/sessions`. Thông tin đúng trả HTTP `201` cùng `token` và `expiresAt` (UTC, sau một giờ). Sai thông tin trả `401`. Phản hồi chứa token có `Cache-Control: no-store`, còn PostgreSQL lưu bản băm SHA-256 của token.

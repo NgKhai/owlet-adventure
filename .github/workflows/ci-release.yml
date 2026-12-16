@@ -45,9 +45,14 @@ jobs:
       - name: Build all backend services
         working-directory: backend
         run: sh ./mvnw --batch-mode --no-transfer-progress verify
-      - name: Start PostgreSQL for progress-service
+      - name: Start PostgreSQL and provision the leaderboard database
         working-directory: backend
-        run: docker compose up -d --wait --wait-timeout 60
+        run: |
+          docker compose up -d --wait --wait-timeout 60
+          docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owlet_progress -d postgres <<'SQL'
+          CREATE ROLE owlet_leaderboard LOGIN PASSWORD 'owlet_local';
+          CREATE DATABASE owlet_leaderboard OWNER owlet_leaderboard;
+          SQL
       - name: Check backend health, catalog, account and progress APIs
         working-directory: backend
         run: |
