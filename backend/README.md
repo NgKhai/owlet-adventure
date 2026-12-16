@@ -67,6 +67,25 @@ docker compose --profile kafka exec -T kafka /opt/kafka/bin/kafka-console-consum
 
 Dừng riêng broker bằng `docker compose --profile kafka stop kafka`.
 
+### Publisher của progress-service
+
+Bật publisher khi chạy `progress-service` với topic `owlet.gameplay.v1` đã tạo. Từ thư mục `backend/` trong PowerShell:
+
+```powershell
+$env:OWLET_OUTBOX_PUBLISHER_ENABLED = 'true'
+java -jar progress-service/target/progress-service-0.1.0-SNAPSHOT.jar
+```
+
+Publisher kết nối `127.0.0.1:9092` theo mặc định. Dùng `OWLET_KAFKA_BOOTSTRAP_SERVERS` để đổi địa chỉ. Mỗi lượt quét đọc tối đa 50 sự kiện `LevelCompleted` đang chờ. Kafka key là ID tài khoản, header `eventType` là `LevelCompleted` và value là JSON từ outbox. Publisher điền `published_at` sau khi Kafka xác nhận gửi với `acks=all`. [Spring Kafka và KafkaTemplate](https://docs.spring.io/spring-kafka/reference/4.0/kafka/sending-messages.html)
+
+Để thử gửi bù, giữ `progress-service` chạy, dừng Kafka rồi lưu một lượt thắng mới. API vẫn trả tiến độ và `published_at` của lượt mới còn `NULL`. Bật broker lại, đối chiếu `eventId` và `runId` trên topic, rồi kiểm tra `published_at` trong PostgreSQL.
+
+```powershell
+docker compose exec -T postgres psql -U owlet_progress -d owlet_progress -c "SELECT event_id, run_id, created_at, published_at FROM outbox ORDER BY created_at DESC LIMIT 5;"
+```
+
+Publisher mặc định tắt. Khi gửi thất bại, nó giữ sự kiện và thử lại sau 5 giây. Nếu tiến trình dừng sau khi Kafka nhận nhưng trước khi PostgreSQL ghi nhận, cùng `eventId` có thể được phát lại.
+
 ## Đăng nhập
 
 Gửi JSON gồm `username` và `password` tới `POST /v1/sessions`. Thông tin đúng trả HTTP `201` cùng `token` và `expiresAt` (UTC, sau một giờ). Sai thông tin trả `401`. Phản hồi chứa token có `Cache-Control: no-store`, còn PostgreSQL lưu bản băm SHA-256 của token.
