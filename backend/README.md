@@ -111,6 +111,20 @@ Consumer group `level-stats-v1` đọc `owlet.gameplay.v1`. Một câu SQL ghi d
 docker compose exec -T postgres psql -U owlet_leaderboard -d owlet_leaderboard -c "SELECT level_id, level_version, completed_runs FROM level_stats ORDER BY level_id, level_version;"
 ```
 
+### API tổng lượt thắng
+
+Gọi `GET /v1/level-stats/{levelId}?version={version}` trên `leaderboard-service` (cổng mặc định `8082`).
+
+```powershell
+curl.exe "http://localhost:8082/v1/level-stats/level-01?version=1"
+```
+
+```json
+{"levelId":"level-01","levelVersion":1,"completedRuns":3}
+```
+
+API đọc trực tiếp từ `level_stats`. Nếu bảng chưa có dòng cho mã màn và phiên bản được yêu cầu, API trả HTTP `200` với `completedRuns: 0`. Tham số `version` bắt buộc là số nguyên dương, nếu thiếu hoặc không hợp lệ API trả HTTP `400`. Khi consumer đang chạy, số liệu cập nhật sau khi consumer xử lý sự kiện.
+
 ## Đăng nhập
 
 Gửi JSON gồm `username` và `password` tới `POST /v1/sessions`. Thông tin đúng trả HTTP `201` cùng `token` và `expiresAt` (UTC, sau một giờ). Sai thông tin trả `401`. Phản hồi chứa token có `Cache-Control: no-store`, còn PostgreSQL lưu bản băm SHA-256 của token.
