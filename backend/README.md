@@ -86,6 +86,14 @@ docker compose exec -T postgres psql -U owlet_progress -d owlet_progress -c "SEL
 
 Publisher mặc định tắt. Khi gửi thất bại, nó giữ sự kiện và thử lại sau 5 giây. Nếu tiến trình dừng sau khi Kafka nhận nhưng trước khi PostgreSQL ghi nhận, cùng `eventId` có thể được phát lại.
 
+Từ thư mục `backend/`, chạy truy vấn PostgreSQL chỉ đọc để xem số event chờ phát và tuổi tính bằng giây của event cũ nhất.
+
+```powershell
+Get-Content -Raw ./ops/outbox-backlog.sql | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -P null=NULL -U owlet_progress -d owlet_progress -f -
+```
+
+`pending_events` đếm các dòng chưa có `published_at`. Khi hàng đợi trống, `pending_events` là `0` và `oldest_pending_age_seconds` là `NULL`.
+
 ### Consumer thống kê lượt thắng
 
 `leaderboard-service` dùng database `owlet_leaderboard` riêng trên PostgreSQL local. Tạo role và database một lần từ thư mục `backend/`:
