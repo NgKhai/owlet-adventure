@@ -252,7 +252,7 @@ jobs:
         with:
           name: owlet-release
           path: backend/release
-      - name: Verify a completed run reaches the statistics API
+      - name: Verify completed runs update statistics and personal bests
         run: |
           pids=()
           cleanup() {
@@ -296,10 +296,14 @@ jobs:
           credentials='{"username":"ci_kafka_player","password":"ci-only-kafka-password"}'
           account_id=$(curl -fsS -H 'Content-Type: application/json' -d "$credentials" "$progress/v1/accounts" | jq -er .id)
           token=$(curl -fsS -H 'Content-Type: application/json' -d "$credentials" "$progress/v1/sessions" | jq -er .token)
+          submit_run() {
+            local id=$1 duration=$2
+            curl -fsS -X PUT -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+              -d "{\"levelId\":\"level-01\",\"levelVersion\":1,\"durationMs\":$duration}" \
+              "$progress/v1/me/runs/$id" | jq -e '.nextLevelId == "level-02"'
+          }
           run_id=$(cat /proc/sys/kernel/random/uuid)
-          curl -fsS -X PUT -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
-            -d '{"levelId":"level-01","levelVersion":1,"durationMs":12400}' \
-            "$progress/v1/me/runs/$run_id" | jq -e '.nextLevelId == "level-02"'
+          submit_run "$run_id" 12400
 
           record=$(kafka kafka-console-consumer --topic "$topic" --partition 0 --offset 0 --max-messages 1 \
             --timeout-ms 30000 --property print.headers=true --property print.key=true)
@@ -323,6 +327,63 @@ jobs:
           test "$rows" = 'level-01|1|1'
           curl -fsS "$stats_url" | jq -e '. == {levelId: "level-01", levelVersion: 1, completedRuns: 1}'
           echo "LevelCompleted $event_id for run $run_id increased level-01 v1 from 0 to 1"
+
+          best_group=player-level-best-v1
+          wait_for_best_offset() {
+            local expected=$1 state
+            for attempt in {1..20}; do
+              if state=$(kafka kafka-consumer-groups --describe --group "$best_group" --timeout 5000) &&
+                awk -v group="$best_group" -v topic="$topic" -v offset="$expected" '
+                  $1 == group && $2 == topic && $3 == 0 && $4 == offset && $5 == offset && $6 == 0 { found = 1 }
+                  END { exit !found }
+                ' <<< "$state"; then
+                echo "$best_group committed offset $expected with lag 0"
+                return
+              fi
+              sleep 1
+            done
+            printf 'Expected %s at offset %s with lag 0, got:\n%s\n' "$best_group" "$expected" "$state" >&2
+            return 1
+          }
+          assert_best() {
+            local version=$1 expected=$2 actual
+            actual=$(sql owlet_leaderboard -c "SELECT best_duration_ms FROM player_level_best WHERE account_id = '$account_id' AND level_id = 'level-01' AND level_version = $version;")
+            if [[ "$actual" != "$expected" ]]; then
+              echo "Expected level-01 v$version best $expected ms, got '$actual'" >&2
+              return 1
+            fi
+            echo "level-01 v$version best is $actual ms"
+          }
+          publish_fixture() {
+            printf 'eventType:LevelCompleted\t%s\t%s\n' "$account_id" "$1" |
+              kafka kafka-console-producer --topic "$topic" --property parse.headers=true --property parse.key=true
+          }
+
+          wait_for_best_offset 1
+          assert_best 1 12400
+          submit_run "$(cat /proc/sys/kernel/random/uuid)" 15000
+          wait_for_best_offset 2
+          assert_best 1 12400
+          submit_run "$(cat /proc/sys/kernel/random/uuid)" 10000
+          wait_for_best_offset 3
+          assert_best 1 10000
+
+          # A shorter replay would replace the best time if deduplication failed.
+          publish_fixture "$(jq -c '.durationMs = 1000' <<< "$payload")"
+          wait_for_best_offset 4
+          assert_best 1 10000
+          markers=$(sql owlet_leaderboard -c "SELECT count(*) FROM processed_event WHERE consumer = '$best_group' AND event_id = '$event_id';")
+          test "$markers" = 1
+          echo "Duplicate event $event_id was consumed without changing the personal best"
+
+          # Exercise version isolation using a fixture on the gameplay topic.
+          version_event=$(cat /proc/sys/kernel/random/uuid)
+          version_run=$(cat /proc/sys/kernel/random/uuid)
+          publish_fixture "$(jq -c --arg event "$version_event" --arg run "$version_run" \
+            '.eventId = $event | .runId = $run | .levelVersion = 2 | .durationMs = 9000' <<< "$payload")"
+          wait_for_best_offset 5
+          assert_best 2 9000
+          assert_best 1 10000
 
   publish:
     name: Verify delivery or publish release
