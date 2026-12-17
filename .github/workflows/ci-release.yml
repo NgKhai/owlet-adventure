@@ -107,6 +107,32 @@ jobs:
           done
           echo "Level stats by level and version, empty results and invalid versions passed"
 
+          docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owlet_leaderboard -d owlet_leaderboard <<'SQL'
+          INSERT INTO player_level_best (level_id, level_version, account_id, best_duration_ms)
+          VALUES
+              ('level-01', 1, '00000000-0000-4000-8000-000000000003', 12000),
+              ('level-01', 1, '00000000-0000-4000-8000-000000000002', 10000),
+              ('level-01', 1, '00000000-0000-4000-8000-000000000001', 10000),
+              ('level-01', 2, '00000000-0000-4000-8000-000000000002', 9000);
+          SQL
+          leaderboard_url=http://127.0.0.1:8082/v1/leaderboards/level-01
+          check_leaderboard() {
+            local version=$1 page=$2 expected=$3
+            curl --fail --silent --show-error "$leaderboard_url?version=$version$page" |
+              jq -e --argjson version "$version" --argjson entries "$expected" \
+                '. == {levelId: "level-01", levelVersion: $version, entries: $entries}'
+          }
+
+          first='{"rank":1,"accountId":"00000000-0000-4000-8000-000000000001","bestDurationMs":10000}'
+          tied='{"rank":1,"accountId":"00000000-0000-4000-8000-000000000002","bestDurationMs":10000}'
+          third='{"rank":3,"accountId":"00000000-0000-4000-8000-000000000003","bestDurationMs":12000}'
+          version_two='{"rank":1,"accountId":"00000000-0000-4000-8000-000000000002","bestDurationMs":9000}'
+          check_leaderboard 1 '' "[$first,$tied,$third]"
+          check_leaderboard 1 '&limit=1&offset=1' "[$tied]"
+          check_leaderboard 1 '&limit=1&offset=2' "[$third]"
+          check_leaderboard 2 '' "[$version_two]"
+          echo "Leaderboard ranks 1,1,3, stable ranks across pages and version isolation passed"
+
           endpoint=http://127.0.0.1:8081/v1/accounts
           register() {
             curl --silent --show-error --output registration.json --write-out '%{http_code}' \
