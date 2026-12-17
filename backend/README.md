@@ -127,6 +127,28 @@ curl.exe "http://localhost:8082/v1/level-stats/level-01?version=1"
 
 API đọc trực tiếp từ `level_stats`. Nếu bảng chưa có dòng cho mã màn và phiên bản được yêu cầu, API trả HTTP `200` với `completedRuns: 0`. Tham số `version` bắt buộc là số nguyên dương, nếu thiếu hoặc không hợp lệ API trả HTTP `400`. Khi consumer đang chạy, số liệu cập nhật sau khi consumer xử lý sự kiện.
 
+### API bảng xếp hạng theo màn
+
+Gọi `GET /v1/leaderboards/{levelId}?version={version}` trên `leaderboard-service` (cổng mặc định `8082`). API đọc kỷ lục đã được consumer lưu vào `player_level_best`.
+
+```powershell
+curl.exe "http://localhost:8082/v1/leaderboards/level-01?version=1&limit=20&offset=0"
+```
+
+```json
+{
+  "levelId": "level-01",
+  "levelVersion": 1,
+  "entries": [
+    {"rank": 1, "accountId": "00000000-0000-4000-8000-000000000001", "bestDurationMs": 10000},
+    {"rank": 1, "accountId": "00000000-0000-4000-8000-000000000002", "bestDurationMs": 10000},
+    {"rank": 3, "accountId": "00000000-0000-4000-8000-000000000003", "bestDurationMs": 12000}
+  ]
+}
+```
+
+Cùng thời gian thì cùng hạng. API dùng `accountId` để giữ thứ tự ổn định giữa các dòng đồng hạng và tính hạng trên toàn bộ bảng trước khi phân trang. `limit` mặc định là 20 và nhận giá trị từ 1 đến 100. `offset` là số dòng bỏ qua, mặc định là 0. Trang hoặc cặp màn và phiên bản chưa có dữ liệu trả `200` với `entries: []`. Thiếu `version` hoặc truyền tham số phân trang hay phiên bản không hợp lệ trả `400`.
+
 ## Đăng nhập
 
 Gửi JSON gồm `username` và `password` tới `POST /v1/sessions`. Thông tin đúng trả HTTP `201` cùng `token` và `expiresAt` (UTC, sau một giờ). Sai thông tin trả `401`. Phản hồi chứa token có `Cache-Control: no-store`, còn PostgreSQL lưu bản băm SHA-256 của token.
