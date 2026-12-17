@@ -15,6 +15,7 @@
       <button id="menu-play" class="menu-sprite" type="button" aria-label="Play"></button>
       <button id="menu-options" class="menu-sprite" type="button" aria-label="Options"></button>
       <button id="menu-credits" class="menu-sprite" type="button" aria-label="Credits"></button>
+      <button id="open-leaderboard" type="button" aria-haspopup="dialog">Leaderboard</button>
       <div id="account-menu">
         <p id="account-status" role="status"></p>
         <p id="progress-status" role="status"></p>
@@ -22,6 +23,18 @@
         <button id="sign-out" type="button" hidden>Sign Out</button>
       </div>
     </div>
+    <dialog id="leaderboard" aria-labelledby="leaderboard-title">
+      <header>
+        <h2 id="leaderboard-title">Leaderboard</h2>
+        <button id="close-leaderboard" type="button" autofocus>Close</button>
+      </header>
+      <p class="leaderboard-level">Level 1 · Top 10</p>
+      <p id="leaderboard-status" role="status"></p>
+      <table id="leaderboard-table" aria-label="Level 1 top times" hidden>
+        <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Time</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </dialog>
   </section>
   <dialog id="registration" aria-labelledby="registration-title">
     <form id="registration-form">
@@ -48,5 +61,6 @@
     </form>
   </dialog>
   <script type="module" src="/src/main.ts"></script>
+  <script type="module" src="/src/leaderboard-menu.ts"></script>
 </body>
 </html>

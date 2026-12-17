@@ -16,8 +16,9 @@ export class LeaderboardRequestError extends Error {
   }
 }
 
-export async function loadLeaderboard(levelId: string, version: number): Promise<Leaderboard> {
+export async function loadLeaderboard(levelId: string, version: number, limit?: number): Promise<Leaderboard> {
   const query = new URLSearchParams({ version: String(version) });
+  if (limit !== undefined) query.set('limit', String(limit));
   const response = await fetch(`/v1/leaderboards/${encodeURIComponent(levelId)}?${query}`, {
     cache: 'no-store',
     signal: AbortSignal.timeout(10000),

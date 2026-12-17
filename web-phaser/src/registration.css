@@ -116,13 +116,13 @@
 #account-menu #sign-out:hover, #account-menu #sign-out:focus-visible { border-image-source: var(--registration-button-1); }
 #account-menu #sign-out:active { border-image-source: var(--registration-button-2); }
 
-#registration {
+#registration, #leaderboard {
   color: #fff3d6;
   font: 1rem/1.4 system-ui, sans-serif;
   image-rendering: pixelated;
 }
 
-#registration button {
+#registration button, #leaderboard button, #open-leaderboard {
   min-width: 5.5rem;
   min-height: 44px;
   padding: 0.15rem 0.5rem 0.3rem;
@@ -136,12 +136,12 @@
   cursor: pointer;
 }
 
-#registration button:hover {
+#registration button:hover, #leaderboard button:hover, #open-leaderboard:hover {
   border-image-source: var(--registration-button-1);
   color: #fff3d6;
 }
 
-#registration button:active {
+#registration button:active, #leaderboard button:active, #open-leaderboard:active {
   border-image-source: var(--registration-button-2);
   color: #fff3d6;
 }
@@ -151,7 +151,7 @@
   cursor: wait;
 }
 
-#registration {
+#registration, #leaderboard {
   width: min(28rem, calc(100% - 1.25rem));
   max-height: calc(100dvh - 1.5rem);
   box-sizing: border-box;
@@ -163,7 +163,7 @@
   filter: drop-shadow(0 6px 0 rgb(24 12 8 / 55%));
 }
 
-#registration::backdrop { background: rgb(20 13 24 / 58%); }
+#registration::backdrop, #leaderboard::backdrop { background: rgb(20 13 24 / 58%); }
 #registration form { display: grid; gap: 0.6rem; }
 #registration h2 { margin: 0; }
 #registration h2 canvas {
@@ -203,6 +203,7 @@
 }
 
 #registration :focus-visible,
+#leaderboard :focus-visible,
 #main-menu button:focus-visible {
   outline: 2px solid #fff3d6;
   outline-offset: 2px;
@@ -229,3 +230,45 @@
   text-decoration: underline;
   text-underline-offset: 0.18em;
 }
+
+#open-leaderboard {
+  font: 900 0.9rem/1 ui-monospace, monospace;
+  text-transform: uppercase;
+}
+
+#leaderboard header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+#leaderboard h2 {
+  margin: 0;
+  color: #ffe2a7;
+  font: 900 clamp(1rem, 5vw, 1.4rem)/1.2 ui-monospace, monospace;
+  text-transform: uppercase;
+  text-shadow: 2px 2px #33323d;
+}
+
+.leaderboard-level, #leaderboard-status { margin: 0.35rem 0; }
+#leaderboard-status:empty { display: none; }
+
+#leaderboard-table {
+  width: 100%;
+  border: 3px solid #33323d;
+  border-collapse: collapse;
+  background: #f0c088;
+  color: #272630;
+  font-variant-numeric: tabular-nums;
+}
+
+#leaderboard-table th, #leaderboard-table td {
+  padding: 0.28rem 0.4rem;
+  text-align: left;
+}
+
+#leaderboard-table thead { background: #e5a56f; }
+#leaderboard-table tbody tr + tr { border-top: 1px solid #915b42; }
+#leaderboard-table td:last-child { white-space: nowrap; }
