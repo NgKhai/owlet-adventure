@@ -98,7 +98,7 @@ CREATE DATABASE owlet_leaderboard OWNER owlet_leaderboard;
 '@ | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owlet_progress -d postgres
 ```
 
-Flyway tạo `processed_event` và `level_stats` khi service khởi động. Cấu hình kết nối qua `OWLET_LEADERBOARD_DB_URL`, `OWLET_LEADERBOARD_DB_USER` và `OWLET_LEADERBOARD_DB_PASSWORD`. Khi topic đã sẵn sàng, bật consumer:
+Flyway tạo `processed_event`, `level_stats` và `player_level_best` khi service khởi động. Cấu hình kết nối qua `OWLET_LEADERBOARD_DB_URL`, `OWLET_LEADERBOARD_DB_USER` và `OWLET_LEADERBOARD_DB_PASSWORD`. Khi topic đã sẵn sàng, bật hai consumer:
 
 ```powershell
 $env:OWLET_LEADERBOARD_CONSUMER_ENABLED = 'true'
@@ -106,6 +106,8 @@ java -jar leaderboard-service/target/leaderboard-service-0.1.0-SNAPSHOT.jar
 ```
 
 Consumer group `level-stats-v1` đọc `owlet.gameplay.v1`. Một câu SQL ghi dấu `eventId` và tăng số lượt thắng theo `(level_id, level_version)`. Offset được commit sau khi SQL thành công. Consumer thử lại khi ghi database thất bại. [Chế độ commit offset của Spring Kafka](https://docs.spring.io/spring-kafka/reference/4.0/kafka/receiving-messages/message-listener-container.html)
+
+Group `player-level-best-v1` đọc cùng topic với offset riêng. Với mỗi `(level_id, level_version, account_id)`, group ghi dấu sự kiện và chỉ cập nhật `best_duration_ms` khi có thời gian nhanh hơn. Khi khởi chạy lần đầu, group đọc lại các sự kiện còn được Kafka lưu.
 
 ```powershell
 docker compose exec -T postgres psql -U owlet_leaderboard -d owlet_leaderboard -c "SELECT level_id, level_version, completed_runs FROM level_stats ORDER BY level_id, level_version;"
