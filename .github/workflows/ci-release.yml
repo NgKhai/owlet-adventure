@@ -230,6 +230,100 @@ jobs:
           path: release/
           if-no-files-found: error
 
+  kafka-e2e:
+    name: Kafka gameplay end-to-end
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v4
+        with:
+          name: owlet-release
+          path: backend/release
+      - name: Verify a completed run reaches the statistics API
+        run: |
+          pids=()
+          cleanup() {
+            if (( ${#pids[@]} )); then kill "${pids[@]}" 2>/dev/null || true; fi
+            docker compose --profile kafka down --volumes
+          }
+          trap cleanup EXIT
+          trap 'tail -n 80 progress-service.log leaderboard-service.log 2>/dev/null || true; docker compose --profile kafka logs --tail 50 || true' ERR
+
+          sql() {
+            docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U "$1" -d "$1" -At "${@:2}"
+          }
+          kafka() {
+            local tool=$1
+            shift
+            docker compose exec -T kafka "/opt/kafka/bin/$tool.sh" --bootstrap-server kafka:19092 "$@"
+          }
+
+          docker compose --profile kafka up -d --wait --wait-timeout 90
+          docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owlet_progress -d postgres <<'SQL'
+          CREATE ROLE owlet_leaderboard LOGIN PASSWORD 'owlet_local';
+          CREATE DATABASE owlet_leaderboard OWNER owlet_leaderboard;
+          SQL
+          topic=owlet.gameplay.v1
+          kafka kafka-topics --create --topic "$topic" --partitions 1 --replication-factor 1
+
+          OWLET_OUTBOX_PUBLISHER_ENABLED=true java -jar release/progress-service-*.jar --server.address=127.0.0.1 > progress-service.log 2>&1 &
+          pids+=("$!")
+          OWLET_LEADERBOARD_CONSUMER_ENABLED=true java -jar release/leaderboard-service-*.jar --server.address=127.0.0.1 > leaderboard-service.log 2>&1 &
+          pids+=("$!")
+
+          progress=http://127.0.0.1:8081
+          stats=http://127.0.0.1:8082
+          for service in "$progress" "$stats"; do
+            curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-connrefused --max-time 2 \
+              "$service/actuator/health" | jq -e '.status == "UP"'
+          done
+          stats_url="$stats/v1/level-stats/level-01?version=1"
+          curl -fsS "$stats_url" | jq -e '. == {levelId: "level-01", levelVersion: 1, completedRuns: 0}'
+
+          credentials='{"username":"ci_kafka_player","password":"ci-only-kafka-password"}'
+          account_id=$(curl -fsS -H 'Content-Type: application/json' -d "$credentials" "$progress/v1/accounts" | jq -er .id)
+          token=$(curl -fsS -H 'Content-Type: application/json' -d "$credentials" "$progress/v1/sessions" | jq -er .token)
+          run_id=$(cat /proc/sys/kernel/random/uuid)
+          curl -fsS -X PUT -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+            -d '{"levelId":"level-01","levelVersion":1,"durationMs":12400}' \
+            "$progress/v1/me/runs/$run_id" | jq -e '.nextLevelId == "level-02"'
+
+          record=$(kafka kafka-console-consumer --topic "$topic" --partition 0 --offset 0 --max-messages 1 \
+            --timeout-ms 30000 --property print.headers=true --property print.key=true)
+          IFS=$'\t' read -r header key payload <<< "$record"
+          test "$header" = eventType:LevelCompleted
+          test "$key" = "$account_id"
+          event_id=$(jq -er --arg account "$account_id" --arg run "$run_id" \
+            'select(.accountId == $account and .runId == $run and .schemaVersion == 1 and
+              .levelId == "level-01" and .levelVersion == 1 and .durationMs == 12400)
+              | .eventId | select(test("^[0-9a-f-]{36}$"))' <<< "$payload")
+
+          for attempt in {1..30}; do
+            published=$(sql owlet_progress -c "SELECT count(*) FROM outbox WHERE run_id = '$run_id' AND event_id = '$event_id' AND event_type = 'LevelCompleted' AND published_at IS NOT NULL;")
+            processed=$(sql owlet_leaderboard -c "SELECT count(*) FROM processed_event WHERE consumer = 'level-stats-v1' AND event_id = '$event_id';")
+            if [[ "$published" == 1 && "$processed" == 1 ]]; then break; fi
+            sleep 1
+          done
+          test "$published" = 1
+          test "$processed" = 1
+          rows=$(sql owlet_leaderboard -c "SELECT level_id, level_version, completed_runs FROM level_stats;")
+          test "$rows" = 'level-01|1|1'
+          curl -fsS "$stats_url" | jq -e '. == {levelId: "level-01", levelVersion: 1, completedRuns: 1}'
+          echo "LevelCompleted $event_id for run $run_id increased level-01 v1 from 0 to 1"
+
   publish:
     name: Verify delivery or publish release
     if: github.ref == 'refs/heads/test' || startsWith(github.ref, 'refs/tags/v')
