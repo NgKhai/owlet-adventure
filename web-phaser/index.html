@@ -28,7 +28,11 @@
         <h2 id="leaderboard-title">Leaderboard</h2>
         <button id="close-leaderboard" type="button" autofocus>Close</button>
       </header>
-      <p class="leaderboard-level">Level 1 · Top 10</p>
+      <div class="leaderboard-level">
+        <label for="leaderboard-level">Level</label>
+        <select id="leaderboard-level"></select>
+        <span>Top 10</span>
+      </div>
       <p id="leaderboard-status" role="status"></p>
       <table id="leaderboard-table" aria-label="Level 1 top times" hidden>
         <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Time</th></tr></thead>
